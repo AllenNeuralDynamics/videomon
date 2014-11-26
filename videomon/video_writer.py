@@ -1,0 +1,151 @@
+"""
+
+video_writer.py
+
+Process that generates an AVI file from a sequence of TIF files.
+
+"""
+
+import time
+import os
+import socket
+
+import numpy as np
+from tifffile import imread
+import cv2
+import h5py
+
+
+class VideoWriter(object):
+    """
+
+    """
+    def __init__(self, folder, prefix, destination="", start_index=0):
+        self.folder = folder
+        self.prefix = prefix
+        self.start_index = start_index
+        if not destination:
+            self.destination = os.path.join(folder, "%s.avt" % prefix)
+        else:
+            self.destination = destination
+
+        #read the first image
+        i0_filename = "%s0.tif" % self.prefix
+        i0_path = os.path.join(self.folder, i0_filename)
+        i0 = imread(i0_path)
+
+        self.video = MovieFile(destination, i0.shape[::-1],
+                               cv2.cv.CV_FOURCC(*"MPEG"),
+                               60.0, False)
+
+    def run(self):
+        i = self.start_index
+        while True:
+            try:
+                img_filename = "%s%i.tif" % (self.prefix, i)
+                img_path = os.path.join(self.folder, img_filename)
+                img = imread(img_path)
+                self.video.add_frame(img)
+                print("Wrote: %i" % i)
+                os.remove(img_path)
+                i += 1
+            except:
+                time.sleep(0.001)
+            if self._check_socket():
+                break
+        self.video.to_hdf5()
+
+    def _check_socket(self):
+        pass
+
+
+
+class MovieFile(object):
+    """
+    Movie file object.  Uses OpenCV to write frames.
+    """
+    def __init__(self,
+                 path,
+                 size,
+                 fourcc=cv2.cv.CV_FOURCC(*'MPEG'),
+                 fps=60.0,
+                 color=False,):
+
+        self.path = path
+        self.size = size
+        self.fourcc = fourcc
+        self.fps = fps
+        self.color = color
+
+        self.cv2_movie = cv2.VideoWriter(path,
+                                         fourcc,
+                                         fps,
+                                         size,
+                                         color,
+                                         )
+
+        self.frame_times = []
+
+    def add_frame(self, frame):
+        self.cv2_movie.write(frame)
+        self.frame_times.append(time.clock())
+
+    def to_hdf5(self, path=None):
+        #attempt to close the movie file
+        try:
+            self.close()
+        except Exception as e:
+            print("Failed to close avi file.  Is it already closed? %s" % e)
+        #save to HDF5
+        if path:
+            path = path
+        else:
+            path = os.path.splitext(self.path)[0]+".h5"
+            print(path)
+        with h5py.File(path, 'w') as f:
+            meta = {
+                'width': self.size[0],
+                'height': self.size[1],
+                'frames': len(self.frame_times),
+                'filename': self.path,
+                'processed_on': "unprocessed",
+            }
+            meta = np.string_(str(meta))
+            f.create_dataset('video_metadata', data=meta)
+
+            with open(self.path, 'rb') as movie_file:
+                binary_data = movie_file.read()
+                vbuffer = np.string_(binary_data)
+                f.create_dataset("movie", data=vbuffer)
+
+            frame_intervals = np.diff(np.array(self.frame_times,
+                                               dtype=np.float64))
+            f.create_dataset("frame_intervals",
+                             data=frame_intervals)
+
+    def close(self):
+        self.cv2_movie.release()
+
+    def __del__(self):
+        self.close()
+
+
+if __name__ == '__main__':
+
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("temp_folder", type=str,
+                        help="folder for temporary files.")
+    ##TODO: get rid of this one, should be combined
+    parser.add_argument("temp_filename", type=str,
+                        help="filename for temporary files.")
+    parser.add_argument("destination", type=str,
+                        help="file path for output video.")
+
+    args = parser.parse_args()
+
+    vw = VideoWriter(args.temp_folder, prefix=args.temp_filename,
+                     destination=args.destination)
+
+    vw.run()

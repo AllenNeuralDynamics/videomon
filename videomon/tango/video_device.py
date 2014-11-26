@@ -1,0 +1,220 @@
+"""
+video_device.py
+
+Allen Institute for Brain Science
+
+created on 22 Oct 2014
+
+@author: derricw
+
+Tango device for controlling video recorders.
+
+"""
+
+import time
+import socket
+import subprocess
+import os
+from shutil import copyfile
+
+from PyTango.server import server_run
+from PyTango.server import Device, DeviceMeta
+from PyTango.server import attribute, command
+from PyTango import DevState, AttrWriteType
+
+CONTROLLER_IP = "localhost"
+CONTROLLER_PORT = 10000
+
+CONTROLLERSOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
+class VideoDevice(Device):
+
+    """
+    Tango Video monitoring device class.
+
+    Parameters
+    ----------
+    None
+
+    Examples
+    --------
+
+    >>> from PyTango.server import server_run
+    >>> server_run((VideoDevice,))
+
+    """
+
+    __metaclass__ = DeviceMeta
+
+    time = attribute()  # read only is default
+
+    error_handler = attribute(
+        dtype=str,
+        access=AttrWriteType.READ_WRITE,
+        )
+
+#------------------------------------------------------------------------------
+# INIT
+#------------------------------------------------------------------------------
+
+    def init_device(self):
+        """
+        Device constructor.  Automatically run by Tango upon device export.
+        """
+        self.set_state(DevState.ON)
+        self.set_status("READY")
+        self.attr_error_handler = ""
+
+        self.sp = None
+
+        self.video_paths = []
+
+        self.cameras = []
+
+        print("Device initialized...")
+
+#------------------------------------------------------------------------------
+# Attribute R/W
+#------------------------------------------------------------------------------
+
+    def read_time(self):
+        return time.time()
+
+    def read_error_handler(self):
+        return self.attr_error_handler
+
+    def write_error_handler(self, data):
+        self.attr_error_handler = data
+
+#------------------------------------------------------------------------------
+# Commands
+#------------------------------------------------------------------------------
+
+    @command(dtype_in=str, dtype_out=str)
+    def echo(self, data):
+        """
+        For testing. Just echos whatever string you send.
+        """
+        return data
+
+    @command(dtype_in=str, dtype_out=None)
+    def throw(self, msg):
+        print("Raising exception:", msg)
+        #Send to error handler or sequencing engine
+
+    @command(dtype_in=None, dtype_out=None)
+    def start_controller(self):
+        print("Starting controller...")
+        self._start_controller()
+
+    @command(dtype_in=None, dtype_out=None)
+    def kill_controller(self):
+        """
+        Kills the camera controller.
+        """
+        self._kill_controller()
+        self.cameras = []
+
+    @command(dtype_in=None, dtype_out=None)
+    def start_display(self):
+        self._start_display()
+
+    @command(dtype_in=None, dtype_out=None)
+    def stop_display(self):
+        self._stop_display()
+
+    @command(dtype_in=str, dtype_out=None)
+    def start_recording(self, path):
+        self._start_recording(path)
+
+        ##TODO: Think of a better way to do this.  Mutating the path provided
+        # isn't awesome.
+        self.video_paths = [os.path.splitext(path)[0]+"-%i.avi" % i for
+                            i in range(len(self.cameras))]
+
+    @command(dtype_in=None, dtype_out=None)
+    def stop_recording(self):
+        self._stop_recording()
+
+    @command(dtype_in=str, dtype_out=None)
+    def add_recorder(self, cam_id):
+        self._add_recorder(cam_id)
+        self.cameras.append(cam_id)
+
+    @command(dtype_in=str, dtype_out=None)
+    def copy_dataset(self, folder):
+        """
+        Copy a dataset to a specified folder.
+        """
+        movies = self.video_paths
+        if movies:
+            for movie in movies:
+                fname = os.path.basename(movie)
+                dest_path = os.path.join(folder, fname)
+                copyfile(movie, dest_path)
+
+
+#------------------------------------------------------------------------------
+# Methods
+#------------------------------------------------------------------------------
+
+    def _start_controller(self):
+        """
+        Starts the camera controller.
+        """
+        #check to see if a script is already running
+        if self.sp:
+            if self.sp.poll() is None:
+                raise RuntimeError("A controller is currently running.\
+                    Please end it before starting a new one.")
+
+        controller_executable = os.path.join(os.path.dirname(os.getcwd()),
+                                             "controller.py")
+        exec_string = "python %s" % controller_executable
+
+        self.sp = subprocess.Popen(exec_string.split())
+        print("Subprocess started. PID: {}".format(self.sp.pid))
+        time.sleep(0.2)
+
+    def _kill_controller(self):
+        """
+        Kills the current controller instance.
+        """
+        CONTROLLERSOCKET.sendto("5", (CONTROLLER_IP, CONTROLLER_PORT))
+        self.sp = None
+
+    def _start_display(self):
+        """
+        Starts the display.
+        """
+        CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
+
+    def _stop_display(self):
+        """
+        Stops the display.
+        """
+        CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
+
+    def _start_recording(self, path):
+        """
+        Starts a recording.
+        """
+        CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
+
+    def _stop_recording(self):
+        """
+        Stops recording.
+        """
+        CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
+
+    def _add_recorder(self, cam_id):
+        """
+        Adds a camera to the recorder.
+        """
+        CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
+                                                 CONTROLLER_PORT))
+
+
+if __name__ == "__main__":
+    server_run((VideoDevice,))
