@@ -116,7 +116,6 @@ class MovieFileProxy(object):
         self._setup_subprocess()
 
     def _setup_subprocess(self):
-
         exec_str = "python %s" % (video_writer.__file__)
         print(exec_str)
 

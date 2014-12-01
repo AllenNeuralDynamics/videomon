@@ -9,6 +9,7 @@ Process that generates an AVI file from a sequence of TIF files.
 import time
 import os
 import socket
+import sys
 
 import numpy as np
 from tifffile import imread
@@ -20,43 +21,66 @@ class VideoWriter(object):
     """
 
     """
-    def __init__(self, folder, prefix, destination="", start_index=0):
-        self.folder = folder
-        self.prefix = prefix
+    def __init__(self, temp_path, destination="", start_index=0):
+        self.temp_path = temp_path
         self.start_index = start_index
+        self.folder = os.path.dirname(temp_path)
+        self.prefix = os.path.basename(temp_path)
         if not destination:
-            self.destination = os.path.join(folder, "%s.avt" % prefix)
+            self.destination = os.path.join(self.folder,
+                                            "%s.avt" % self.prefix)
         else:
             self.destination = destination
 
-        #read the first image
+        #read the first image to get frame size
         i0_filename = "%s0.tif" % self.prefix
         i0_path = os.path.join(self.folder, i0_filename)
         i0 = imread(i0_path)
+        self.frame_size = i0.shape[::-1]
 
-        self.video = MovieFile(destination, i0.shape[::-1],
+        self.video = MovieFile(self.destination,
+                               self.frame_size,
                                cv2.cv.CV_FOURCC(*"MPEG"),
-                               60.0, False)
+                               60.0,
+                               False)
+
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("0.0.0.0", 10001))
+        self.sock.settimeout(0.0)
 
     def run(self):
         i = self.start_index
+        self.stop_index = None
+        print("Reading frames at: %s" % self.temp_path)
+        print("Writing video to %s" % self.destination)
+        print("Video written at 60 Hz, {}".format(self.frame_size))
         while True:
             try:
                 img_filename = "%s%i.tif" % (self.prefix, i)
                 img_path = os.path.join(self.folder, img_filename)
                 img = imread(img_path)
                 self.video.add_frame(img)
-                print("Wrote: %i" % i)
-                os.remove(img_path)
+                sys.stdout.write("\rFinished writing frame: {}".format(i))
+                sys.stdout.flush()
+                #os.remove(img_path)
                 i += 1
             except:
                 time.sleep(0.001)
-            if self._check_socket():
+            socket_data = self._check_socket()
+            if socket_data:
+                self.stop_index = int(socket_data)
+            if self.stop_index == i-1:
+                print("\nStop index received {}".format(self.stop_index))
                 break
         self.video.to_hdf5()
 
     def _check_socket(self):
-        pass
+        try:
+            data, addr = self.sock.recvfrom(128)
+        except socket.error as e:
+            return None
+        return data
+
 
 
 
@@ -101,7 +125,7 @@ class MovieFile(object):
             path = path
         else:
             path = os.path.splitext(self.path)[0]+".h5"
-            print(path)
+            print("HDF5 written: {}".format(path))
         with h5py.File(path, 'w') as f:
             meta = {
                 'width': self.size[0],
@@ -135,17 +159,15 @@ if __name__ == '__main__':
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("temp_folder", type=str,
-                        help="folder for temporary files.")
+    parser.add_argument("temp_path", type=str,
+                        help="path to temporary files.")
     ##TODO: get rid of this one, should be combined
-    parser.add_argument("temp_filename", type=str,
-                        help="filename for temporary files.")
+
     parser.add_argument("destination", type=str,
                         help="file path for output video.")
 
     args = parser.parse_args()
 
-    vw = VideoWriter(args.temp_folder, prefix=args.temp_filename,
-                     destination=args.destination)
+    vw = VideoWriter(args.temp_path, destination=args.destination)
 
     vw.run()
