@@ -181,7 +181,7 @@ class VideoDevice(Device):
         """
         Kills the current controller instance.
         """
-        CONTROLLERSOCKET.sendto("5", (CONTROLLER_IP, CONTROLLER_PORT))
+        CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP, CONTROLLER_PORT))
         self.sp = None
 
     def _start_display(self):

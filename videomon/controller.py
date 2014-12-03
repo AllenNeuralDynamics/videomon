@@ -9,12 +9,36 @@ Control layer for AVT video recorders.  Should allow for control over multiple
 """
 
 import socket
+import os
 
 from record import RecorderAVT
 
 
 class Controller(object):
+
     """
+    Controls N video recorders.
+
+    Parameters
+    ----------
+    camera_ids : list
+        A list of AVT camera ID's (str)
+
+    Example
+    -------
+
+    >>> from controller import Controller
+
+    >>> con = Controller(['50-0536873740'])
+    >>> con.add_recorder('50-0536873740')
+    >>> con.start_display()
+    >>> con.start_movie("C:/tmp/test.avi")
+
+    >>> #record some video
+
+    >>> con.stop_movie()
+    >>> con.stop_display()
+    >>> con.shutdown()
 
     """
 
@@ -23,8 +47,19 @@ class Controller(object):
 
         self.setup_socket()
 
+        if camera_ids:
+            for cam_id in camera_ids:
+                self.add_recorder(cam_id)
+
     def setup_socket(self):
-        #Set up IP to listen for connection...
+        """
+        Set up a communication socket so I can receive external commands.
+            Like from, say, a tango device?
+
+        This controller can receive commands from essentially any process
+            capable of sending UDP data.
+
+        """
         ip = '0.0.0.0'
         port = 10000
 
@@ -33,10 +68,29 @@ class Controller(object):
         self.sock.settimeout(0.0)
 
     def add_recorder(self, camera_id):
+        """
+        Adds a recorder to the process.
+
+        Each recorder instance is capable of displaying and saving a camera
+            feed.
+
+        Parameters
+        ----------
+        camera_id : str
+            AVT ID for a camera.
+
+        Examples
+        --------
+
+        >>> com = 
+
+        """
         try:
-            self.recorders.append(RecorderAVT(cam_id=camera_id))
+            port = 10001 + len(self.recorders)
+            self.recorders.append(RecorderAVT(cam_id=camera_id,
+                                              port=port))
         except Exception as e:
-            print e
+            print("Error starting recorder: %s" % e)
 
     def remove_recorder(self, camera_id):
         pass
@@ -62,15 +116,25 @@ class Controller(object):
         while 1:
             for r in self.recorders:
                 r.next_frame()
-            stop = self.check_udp()
+            stop = self.check_udp()  # from tango device
             if stop:
                 break
 
     def check_udp(self):
-        #print("Checking UDP")
+        """
+        Checks for UDP control signals.
+
+        0: Stop recording
+        1<path>: Start recording to the specified path.
+        2: Start displaying live feed
+        3: Stop displaying live feed
+        4: shutdown
+        5<camera_id>: Add camera recorder.
+
+        """
         try:
             data, addr = self.sock.recvfrom(128)
-            print data, addr
+            print(data, addr)
             if data[0] == "0":
                 self.stop_record()
             elif data[0] == "1":
@@ -86,8 +150,8 @@ class Controller(object):
                 self.add_recorder(data[1:])
             else:
                 print("Command not understood: %s" % data)
-        except Exception, e:
-            pass
+        except socket.error:
+            pass  # don't care about non-blocking socket errors
         return None
 
     def shutdown(self):

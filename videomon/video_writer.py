@@ -21,14 +21,14 @@ class VideoWriter(object):
     """
 
     """
-    def __init__(self, temp_path, destination="", start_index=0):
+    def __init__(self, temp_path, destination="", start_index=0, port=10001):
         self.temp_path = temp_path
         self.start_index = start_index
         self.folder = os.path.dirname(temp_path)
         self.prefix = os.path.basename(temp_path)
         if not destination:
             self.destination = os.path.join(self.folder,
-                                            "%s.avt" % self.prefix)
+                                            "%s.avi" % self.prefix)
         else:
             self.destination = destination
 
@@ -45,7 +45,7 @@ class VideoWriter(object):
                                False)
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(("0.0.0.0", 10001))
+        self.sock.bind(("0.0.0.0", port))
         self.sock.settimeout(0.0)
 
     def run(self):
@@ -60,17 +60,17 @@ class VideoWriter(object):
                 img_path = os.path.join(self.folder, img_filename)
                 img = imread(img_path)
                 self.video.add_frame(img)
-                sys.stdout.write("\rFinished writing frame: {}".format(i))
-                sys.stdout.flush()
-                #os.remove(img_path)
+                #sys.stdout.write("\rFinished writing frame: {}".format(i))
+                #sys.stdout.flush()
+                os.remove(img_path)
                 i += 1
             except:
-                time.sleep(0.001)
+                time.sleep(0.005)
             socket_data = self._check_socket()
-            if socket_data:
+            if socket_data is not None:
                 self.stop_index = int(socket_data)
-            if self.stop_index == i-1:
-                print("\nStop index received {}".format(self.stop_index))
+            if (self.stop_index is not None) & (self.stop_index <= i):
+                print("\nStop index received: {}".format(self.stop_index))
                 break
         self.video.to_hdf5()
 
@@ -166,8 +166,12 @@ if __name__ == '__main__':
     parser.add_argument("destination", type=str,
                         help="file path for output video.")
 
+    parser.add_argument("-p", "--udp_port", type=int,
+                        help="UDP communication port.", default=10001)
+
     args = parser.parse_args()
 
-    vw = VideoWriter(args.temp_path, destination=args.destination)
+    vw = VideoWriter(args.temp_path, destination=args.destination,
+                     port=args.udp_port)
 
     vw.run()

@@ -12,6 +12,7 @@ from __future__ import print_function
 import time
 import os
 import socket
+import subprocess
 
 import cv2
 import h5py
@@ -29,12 +30,14 @@ class RecorderAVT(object):
         record frame intervals.
     """
 
-    def __init__(self, index=0, cam_id="", size=(640, 480), offset=(0, 0)):
+    def __init__(self, index=0, cam_id="", size=(640, 480), offset=(0, 0),
+                 port=10001):
 
         self.index = index
         self.cam_id = cam_id
         self.size = size
         self.offset = offset
+        self.port = port
 
         #get a Camera
         if cam_id:
@@ -51,7 +54,6 @@ class RecorderAVT(object):
         #setup display window
         self.display = None
 
-
     def _setup_camera(self):
         self.cam.setProperty("Width", self.size[0])
         self.cam.setProperty("Height", self.size[1])
@@ -61,17 +63,18 @@ class RecorderAVT(object):
         #setup IO?
 
     def start_movie(self, path):
+        print("PATH:", path)
         if self.output_movie:
             self.stop_movie()
-        folder = os.path.dirname(path)
-        filename = os.path.basename(path)
-        prefix = os.path.splitext(filename)[0]
-        self.output_movie = MovieFileProxy(folder=folder,
-                                           prefix=prefix,
-                                           destination=path)
+        temp_path = os.path.splitext(path)[0]
+        print("TEMP PATH:", temp_path)
+        self.output_movie = MovieFileProxy(temp_path=temp_path,
+                                           destination=path,
+                                           port=self.port)
 
     def stop_movie(self):
         self.output_movie.close()
+        self.output_movie = None
 
     def start_display(self):
         if not self.display:
@@ -106,43 +109,49 @@ class MovieFileProxy(object):
     Fake movie file.  Just saves tifs in this process but starts an AVI
         writer in another process.
     """
-    def __init__(self, folder, prefix, destination):
+    def __init__(self, temp_path, destination, port=10001):
         
-        self.folder = folder
-        self.prefix = prefix
+        self.temp_path = temp_path
         self.destination = destination
+        self.port = port
         self.frame = 0
 
         self._setup_subprocess()
 
     def _setup_subprocess(self):
-        exec_str = "python %s" % (video_writer.__file__)
+        exec_str = "python %s %s %s -p %s" % (video_writer.__file__,
+                                              self.temp_path,
+                                              self.destination,
+                                              self.port)
         print(exec_str)
+        self.sp = subprocess.Popen(exec_str.split())
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def add_frame(self, frame):
-        img_path = "%s/%s%i.tif" % (self.folder, self.prefix, self.frame)
+        img_path = "%s%i.tif" % (self.temp_path, self.frame)
         imsave(img_path, frame)
         self.frame += 1
 
     def close(self):
-        pass
+        self.sock.sendto(str(self.frame), ("localhost", self.port))
+        self.sp.wait()
 
 
 def main():
     r = RecorderAVT(index=0,
-                    cam_id="50-0536873380",
+                    cam_id="50-0536873740",
                     size=(640, 480),
                     offset=(0, 0),
                     )
 
-    r.start_display()
+    #r.start_display()
 
     r.start_movie("C:/tmp/test.avi")
 
-    for i in range(60):
+    for i in range(5000):
         r.next_frame()
 
-    r.stop_display()
+    #r.stop_display()
 
     r.stop_movie()
 
