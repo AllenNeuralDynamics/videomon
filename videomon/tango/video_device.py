@@ -128,10 +128,15 @@ class VideoDevice(Device):
     def start_recording(self, path):
         self._start_recording(path)
 
-        ##TODO: Think of a better way to do this.  Mutating the path provided
+        ##TODO: Think of a better way to do this.  Changing the path provided
         # isn't awesome.
+
+        #SAVE H5 AND AVI FOR NOW. PROBABLY ONLY NEED ONE OF THEM
         self.video_paths = [os.path.splitext(path)[0]+"-%i.avi" % i for
                             i in range(len(self.cameras))]
+        self.video_paths.extend([os.path.splitext(path)[0]+"-%i.h5" % i for
+                                 i in range(len(self.cameras))])
+
 
     @command(dtype_in=None, dtype_out=None)
     def stop_recording(self):

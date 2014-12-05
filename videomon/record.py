@@ -60,7 +60,10 @@ class RecorderAVT(object):
         self.cam.setProperty("OffsetX", self.offset[0])
         self.cam.setProperty("OffsetY", self.offset[1])
         self.cam.setProperty("PixelFormat", "Mono8")
+
         #setup IO?
+        self.cam.setProperty("SyncOutSelector", 'SyncOut1')
+        self.cam.setProperty("SyncOutSource", "GPO")
 
     def start_movie(self, path):
         print("PATH:", path)
@@ -72,9 +75,15 @@ class RecorderAVT(object):
                                            destination=path,
                                            port=self.port)
 
+        #set IO for synchronization
+        self.cam.setProperty("SyncOutSource", "Exposing")
+
     def stop_movie(self):
         self.output_movie.close()
         self.output_movie = None
+
+        #set IO for synchronization
+        self.cam.setProperty("SyncOutSource", "GPO")
 
     def start_display(self):
         if not self.display:

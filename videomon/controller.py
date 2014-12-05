@@ -82,7 +82,7 @@ class Controller(object):
         Examples
         --------
 
-        >>> com = 
+        >>> cam.add_recorder("50-5012387391")
 
         """
         try:
