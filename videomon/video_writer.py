@@ -21,11 +21,14 @@ class VideoWriter(object):
     """
 
     """
-    def __init__(self, temp_path, destination="", start_index=0, port=10001):
+    def __init__(self, temp_path, destination="", start_index=0,
+                 port=10001, display=True):
         self.temp_path = temp_path
         self.start_index = start_index
         self.folder = os.path.dirname(temp_path)
         self.prefix = os.path.basename(temp_path)
+        self.display = display
+
         if not destination:
             self.destination = os.path.join(self.folder,
                                             "%s.avi" % self.prefix)
@@ -48,6 +51,9 @@ class VideoWriter(object):
         self.sock.bind(("0.0.0.0", port))
         self.sock.settimeout(0.0)
 
+        if self.display:
+            cv2.namedWindow(self.temp_path)
+
     def run(self):
         i = self.start_index
         self.stop_index = None
@@ -60,8 +66,10 @@ class VideoWriter(object):
                 img_path = os.path.join(self.folder, img_filename)
                 img = imread(img_path)
                 self.video.add_frame(img)
-                #sys.stdout.write("\rFinished writing frame: {}".format(i))
-                #sys.stdout.flush()
+                if self.display:
+                    if i % 5 == 0:
+                        cv2.imshow(self.temp_path, img)
+                        cv2.waitKey(1)
                 os.remove(img_path)
                 i += 1
             except:
@@ -72,6 +80,7 @@ class VideoWriter(object):
             if (self.stop_index is not None) & (self.stop_index <= i):
                 print("\nStop index received: {}".format(self.stop_index))
                 break
+        cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
 
     def _check_socket(self):
@@ -161,17 +170,18 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("temp_path", type=str,
                         help="path to temporary files.")
-    ##TODO: get rid of this one, should be combined
 
     parser.add_argument("destination", type=str,
                         help="file path for output video.")
 
     parser.add_argument("-p", "--udp_port", type=int,
                         help="UDP communication port.", default=10001)
+    parser.add_argument("-d", "--display", help="Show video as your write.",
+                        action="store_true")
 
     args = parser.parse_args()
 
     vw = VideoWriter(args.temp_path, destination=args.destination,
-                     port=args.udp_port)
+                     port=args.udp_port, display=args.display)
 
     vw.run()
