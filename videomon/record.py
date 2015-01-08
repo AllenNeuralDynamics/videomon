@@ -19,7 +19,6 @@ import h5py
 import numpy as np
 from tifffile import imsave
 
-from toolbox.Cameras.avt import Camera, LiveMode
 from toolbox.misc.timer import timeit
 import video_writer
 
@@ -145,13 +144,13 @@ class RecorderAVT(BaseRecorder):
 
         super(RecorderAVT, self).__init__()
 
-
     def _setup_camera(self):
         #get a Camera
+        from toolbox.Cameras.avt import Camera
         if self.cam_id:
             self.cam = Camera(cam_id=self.cam_id, verbose=True)
         else:
-            self.cam = Camera(index, verbose=True)
+            self.cam = Camera(self.index, verbose=True)
 
         if self.size:
             if self.size[0]:
@@ -195,7 +194,8 @@ class RecorderWebcam(BaseRecorder):
         super(RecorderWebcam, self).__init__()
 
     def _setup_camera(self):
-        self.cam = Camera(index, verbose=True)
+        from toolbox.Cameras.webcam import Camera
+        self.cam = Camera(self.index, verbose=True)
 
         
 
