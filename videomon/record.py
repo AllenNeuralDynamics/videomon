@@ -69,6 +69,24 @@ class BaseRecorder(object):
 
         self._stop_sync()
 
+    def _stop_sync(self):
+        """
+        This method to be overwritten by extending class.
+        """
+        pass
+
+    def _start_sync(self):
+        """
+        This method to be overwritten by extending class.
+        """
+        pass
+
+    def _clear_sync(self):
+        """
+        This method to be overwritten by extending class.
+        """
+        pass
+
     def start_display(self):
         if not self.display:
             self.display = [cv2.namedWindow(self.cam_id)]
@@ -77,22 +95,9 @@ class BaseRecorder(object):
         cv2.destroyWindow(self.cam_id)
         self.display = None
 
-    #@timeit
-    def next_frame(self):
-        frame = self.cam.getImage()
-        self.frametimes.append(time.clock())
-        if frame is not None:
-            if self.output_movie:
-                self.output_movie.add_frame(frame)
-            if self.display:
-                cv2.imshow(self.cam_id, frame)
-                if cv2.waitKey(1) & 0xFF == ord('q'):
-                    return False
-            self.framecount += 1
-        return frame
-
     def close(self):
         self.cam.release()
+        self._clear_sync()
         if self.display:
             self.stop_display()
         if self.output_movie:
@@ -162,6 +167,9 @@ class RecorderAVT(BaseRecorder):
             self.cam.setProperty("OffsetY", self.offset[1])
         self.cam.setProperty("PixelFormat", "Mono8")
 
+        #queue the first frame
+        #self.cam.queueFrame()
+
     def _setup_sync(self):
         #setup IO?
         self.cam.setProperty("SyncOutSelector", 'SyncOut1')
@@ -175,7 +183,26 @@ class RecorderAVT(BaseRecorder):
         #set IO for synchronization
         self.cam.setProperty("SyncOutSource", "GPO")
 
+    def _clear_sync(self):
+        pass
 
+    #@timeit
+    def next_frame(self):
+        # self.cam.retrieveFrame(100)
+        # self.cam.queueFrame()
+        # frame = self.cam.frame_to_ndarray()
+        frame = self.cam.getImage(100)
+
+        self.frametimes.append(time.clock())
+        if frame is not None:
+            if self.output_movie:
+                self.output_movie.add_frame(frame)
+            if self.display:
+                cv2.imshow(self.cam_id, frame)
+                if cv2.waitKey(1) & 0xFF == ord('q'):
+                    return False
+            self.framecount += 1
+        return frame
 
 
 class RecorderWebcam(BaseRecorder):
@@ -196,8 +223,36 @@ class RecorderWebcam(BaseRecorder):
     def _setup_camera(self):
         from toolbox.Cameras.webcam import Camera
         self.cam = Camera(self.index, verbose=True)
+        self.cam.queueFrame()
 
-        
+    def _setup_sync(self):
+        from toolbox.IO.nidaq import DigitalOutput
+        ## TODO: Don't hardcode this
+        self.do = DigitalOutput('Dev1', 0)
+
+    def _start_sync(self):
+        self.do.start()
+
+    def _stop_sync(self):
+        pass
+
+    def _clear_sync(self):
+        self.do.clear()
+
+    def next_frame(self):
+        frame = self.cam.retrieveFrame()
+        self.cam.queueFrame()
+
+        self.frametimes.append(time.clock())
+        if frame is not None:
+            if self.output_movie:
+                self.output_movie.add_frame(frame)
+            if self.display:
+                cv2.imshow(self.cam_id, frame)
+                if cv2.waitKey(1) & 0xFF == ord('q'):
+                    return False
+            self.framecount += 1
+        return frame
 
 
 class MovieFileProxy(object):
