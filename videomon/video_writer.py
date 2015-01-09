@@ -39,13 +39,21 @@ class VideoWriter(object):
         i0_filename = "%s0.tif" % self.prefix
         i0_path = os.path.join(self.folder, i0_filename)
         i0 = imread(i0_path)
-        self.frame_size = i0.shape[::-1]
+        shape = i0.shape
+        if i0.ndim == 2:
+            #greyscale
+            self.frame_size = shape[::-1]
+            self.color=False
+        elif i0.ndim == 3:
+            #color
+            self.frame_size = (shape[1], shape[0])
+            self.color=True
 
         self.video = MovieFile(self.destination,
                                self.frame_size,
                                cv2.cv.CV_FOURCC(*"MPEG"),
                                60.0,
-                               False)
+                               self.color)
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("0.0.0.0", port))

@@ -226,18 +226,21 @@ class RecorderWebcam(BaseRecorder):
         self.cam.queueFrame()
 
     def _setup_sync(self):
-        from toolbox.IO.nidaq import DigitalOutput
+        #from toolbox.IO.nidaq import DigitalOutput
         ## TODO: Don't hardcode this
-        self.do = DigitalOutput('Dev1', 0)
+        #self.do = DigitalOutput('Dev1', 0)
+        pass
 
     def _start_sync(self):
-        self.do.start()
+        pass
+        #self.do.start()
 
     def _stop_sync(self):
         pass
 
     def _clear_sync(self):
-        self.do.clear()
+        pass
+        #self.do.clear()
 
     def next_frame(self):
         frame = self.cam.retrieveFrame()
@@ -342,9 +345,11 @@ if __name__ == '__main__':
     else:
         offset = None
 
-    recorder = RecorderAVT(cam_id=args.camera_id,
-                           size=size,
-                           offset=offset,)
+    # recorder = RecorderAVT(cam_id=args.camera_id,
+    #                        size=size,
+    #                        offset=offset,)
+
+    recorder = RecorderWebcam(index=args.camera_id)
 
     def exit(signal, frame):
         recorder.stop_movie()
