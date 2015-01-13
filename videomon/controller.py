@@ -10,8 +10,9 @@ Control layer for AVT video recorders.  Should allow for control over multiple
 
 import socket
 import os
+import subprocess
 
-from record import RecorderAVT
+import record
 
 
 class Controller(object):
@@ -42,8 +43,9 @@ class Controller(object):
 
     """
 
-    def __init__(self, camera_ids=None):
+    def __init__(self, port=10000, camera_ids=None):
         self.recorders = []
+        self.port = 10000
 
         self.setup_socket()
 
@@ -61,7 +63,7 @@ class Controller(object):
 
         """
         ip = '0.0.0.0'
-        port = 10000
+        port = self.port
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind((ip, port))
@@ -86,9 +88,9 @@ class Controller(object):
 
         """
         try:
-            port = 10001 + len(self.recorders)
-            self.recorders.append(RecorderAVT(cam_id=camera_id,
-                                              port=port))
+            port = self.port + len(self.recorders) + 1
+            self.recorders.append(RecorderProxy(cam_id=camera_id,
+                                                port=port))
         except Exception as e:
             print("Error starting recorder: %s" % e)
 
@@ -114,8 +116,6 @@ class Controller(object):
 
     def run_forever(self):
         while 1:
-            for r in self.recorders:
-                r.next_frame()
             stop = self.check_udp()  # from tango device
             if stop:
                 break
@@ -160,7 +160,46 @@ class Controller(object):
             r.close()  # gives weird vimba error but doesn't cause a problem?
 
 
+class RecorderProxy(object):
+    """
+    Fake recorder.  Just sets up a recording subprocess and controls it with
+        UDP.
+    """
+    def __init__(self, cam_id, port=9001):
+
+        self.cam_id = cam_id
+        self.port = port
+
+        self._setup_subprocess()
+
+    def _setup_subprocess(self):
+        exec_str = "python %s %s" % (record.__file__,
+                                     self.cam_id)
+        print(exec_str)
+        self.sp = subprocess.Popen(exec_str.split())
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def stop_record(self):
+        self.sock.sendto("0", ("localhost", self.port))
+
+    def start_record(self, filename):
+        self.sock.sendto("1%s" % filename, ("localhost", self.port))
+
+    def start_display(self):
+        self.sock.sendto("2", ("localhost", self.port))
+
+    def stop_display(self):
+        self.sock.sendto("3", ("localhost", self.port))
+
+    def close(self):
+        self.sock.sendto("4", ("localhost", self.port))
+        self.sp.wait()
+
+
 if __name__ == '__main__':
+    
+    ## TODO: CLI
+
     con = Controller()
 
     con.run_forever()

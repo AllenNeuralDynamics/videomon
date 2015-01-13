@@ -15,7 +15,6 @@ import socket
 import subprocess
 
 import cv2
-import h5py
 import numpy as np
 from tifffile import imsave
 
@@ -27,12 +26,15 @@ class BaseRecorder(object):
     """
     Generic Recorder.
     """
-    def __init__(self, *args, **kwargs):
+    def __init__(self, port, **kwargs):
         #setup the Camera
         self._setup_camera()
 
         #setup the IO
         self._setup_sync()
+
+        #setup control socket
+        self._setup_socket()
 
         #setup the file output
         self.output_movie = None
@@ -52,6 +54,22 @@ class BaseRecorder(object):
         """
         pass
 
+    def _setup_socket(self):
+        """
+        Set up a communication socket so I can receive external commands.
+            Like from, say, a tango device?
+
+        This controller can receive commands from essentially any process
+            capable of sending UDP data.
+
+        """
+        ip = '0.0.0.0'
+        port = self.port
+
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind((ip, port))
+        self.sock.settimeout(0.0)
+
     def start_movie(self, path):
         print("PATH:", path)
         if self.output_movie:
@@ -60,7 +78,7 @@ class BaseRecorder(object):
         print("TEMP PATH:", temp_path)
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
-                                           port=self.port)
+                                           port=self.port+100)
         self._start_sync()
 
     def stop_movie(self):
@@ -94,6 +112,42 @@ class BaseRecorder(object):
     def stop_display(self):
         cv2.destroyWindow(self.cam_id)
         self.display = None
+
+    def run_forever(self):
+        while 1:
+                self.next_frame()
+                self._check_udp()
+
+    def _check_udp(self):
+        """
+        Checks for UDP control signals.
+
+        0: Stop recording
+        1<path>: Start recording to the specified path.
+        2: Start displaying live feed
+        3: Stop displaying live feed
+        4: shutdown
+
+        """
+        try:
+            data, addr = self.sock.recvfrom(128)
+            print(data, addr)
+            if data[0] == "0":
+                self.stop_movie()
+            elif data[0] == "1":
+                self.start_movie(data[1:])
+            elif data[0] == "2":
+                self.start_display()
+            elif data[0] == "3":
+                self.stop_display()
+            elif data[0] == "4":
+                self.close()
+                return 1
+            else:
+                print("Command not understood: %s" % data)
+        except socket.error:
+            pass  # don't care about non-blocking socket errors
+        return None
 
     def close(self):
         self.cam.release()
@@ -147,7 +201,9 @@ class RecorderAVT(BaseRecorder):
         self.offset = offset
         self.port = port
 
-        super(RecorderAVT, self).__init__()
+        super(RecorderAVT, self).__init__(self.port)
+
+        self._init = False  # what?
 
     def _setup_camera(self):
         #get a Camera
@@ -167,9 +223,6 @@ class RecorderAVT(BaseRecorder):
             self.cam.setProperty("OffsetY", self.offset[1])
         self.cam.setProperty("PixelFormat", "Mono8")
 
-        #queue the first frame
-        #self.cam.queueFrame()
-
     def _setup_sync(self):
         #setup IO?
         self.cam.setProperty("SyncOutSelector", 'SyncOut1')
@@ -188,10 +241,14 @@ class RecorderAVT(BaseRecorder):
 
     #@timeit
     def next_frame(self):
-        # self.cam.retrieveFrame(100)
-        # self.cam.queueFrame()
-        # frame = self.cam.frame_to_ndarray()
-        frame = self.cam.getImage(100)
+        if not self._init:
+            self.cam.queueFrame()
+            self._init = True
+
+        self.cam.retrieveFrame(100)
+        self.cam.queueFrame()
+        frame = self.cam.frame_to_ndarray()
+        # frame = self.cam.getImage(100)
 
         self.frametimes.append(time.clock())
         if frame is not None:
@@ -207,18 +264,42 @@ class RecorderAVT(BaseRecorder):
 
 class RecorderWebcam(BaseRecorder):
     """
+    Simple recorder object.  Uses an Webcam camera instance to create movies and
+        record frame intervals.
 
+    Parameters
+    ----------
+    index : int
+        Camera index.  0 is first camera listed by AVT API.
+    cam_id : str
+        Camera ID string.
+    size : tuple
+        Image size as (width, height)
+    offset : tuple
+        Image offset as (x, y)
+    port : int
+        Port to use for communicating with video writer process.
+
+    Examples
+    --------
+
+    >>> rec = RecorderWebcam(cam_id=0, size=(640,480))
+    >>> rec.start_movie("C:/test.avi")
+    >>> for i in range(120):
+    ...     rec.next_frame()
+    >>> rec.stop_movie()
+    >>> rec.close()
     """
     def __init__(self,
                  index=0,
                  size=None,
                  port=10001):
 
-        self.index = index
+        self.index = int(index)
         self.size = size
         self.port = port
 
-        super(RecorderWebcam, self).__init__()
+        super(RecorderWebcam, self).__init__(self.port)
 
     def _setup_camera(self):
         from toolbox.Cameras.webcam import Camera
@@ -226,21 +307,24 @@ class RecorderWebcam(BaseRecorder):
         self.cam.queueFrame()
 
     def _setup_sync(self):
-        #from toolbox.IO.nidaq import DigitalOutput
-        ## TODO: Don't hardcode this
-        #self.do = DigitalOutput('Dev1', 0)
-        pass
+        try:
+            from toolbox.IO.nidaq import DigitalOutput
+            ## TODO: Don't hardcode this
+            self.do = DigitalOutput('Dev1', 0)
+        except ImportError as e:
+            print("Couldn't import NI toolbox:" % e)
+            self.do = None
 
     def _start_sync(self):
-        pass
-        #self.do.start()
+        if self.do:
+            self.do.start()
 
     def _stop_sync(self):
         pass
 
     def _clear_sync(self):
-        pass
-        #self.do.clear()
+        if self.do:
+            self.do.clear()
 
     def next_frame(self):
         frame = self.cam.retrieveFrame()
@@ -330,6 +414,8 @@ if __name__ == '__main__':
                         help="Size of image WxH format", default="")
     parser.add_argument("-d", "--offset", type=str,
                         help="Offset of camera chip, WxH format.", default="")
+    parser.add_argument("-p", "--port", type=int, default=9000,
+                        help="Com port for external control.")
 
     args = parser.parse_args()
 
@@ -345,11 +431,12 @@ if __name__ == '__main__':
     else:
         offset = None
 
-    # recorder = RecorderAVT(cam_id=args.camera_id,
-    #                        size=size,
-    #                        offset=offset,)
-
-    recorder = RecorderWebcam(index=args.camera_id)
+    if args.camera_id.isdigit():
+        recorder = RecorderWebcam(index=args.camera_id)
+    else:
+        recorder = RecorderAVT(cam_id=args.camera_id,
+                               size=size,
+                               offset=offset,)
 
     def exit(signal, frame):
         recorder.stop_movie()
@@ -362,5 +449,4 @@ if __name__ == '__main__':
     if args.output_path:
         recorder.start_movie(args.output_path)
 
-    while 1:
-        recorder.next_frame()
+    recorder.run_forever()
