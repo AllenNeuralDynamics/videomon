@@ -11,6 +11,8 @@ Control layer for AVT video recorders.  Should allow for control over multiple
 import socket
 import os
 import subprocess
+import datetime
+import time
 
 import record
 
@@ -91,6 +93,7 @@ class Controller(object):
             port = self.port + len(self.recorders) + 1
             self.recorders.append(RecorderProxy(cam_id=camera_id,
                                                 port=port))
+            time.sleep(1)
         except Exception as e:
             print("Error starting recorder: %s" % e)
 
@@ -105,14 +108,18 @@ class Controller(object):
         for r in self.recorders:
             r.stop_display()
 
-    def start_record(self, path):
+    def start_record(self, path=""):
+        if not path:
+            dt = datetime.datetime.now()
+            path = os.path.join("C:/AibStim/eyetracking",
+                                dt.strftime('%y%m%d%H%M%S'))
         for i, r in enumerate(self.recorders):
-            path = os.path.splitext(path)[0]+"-%i.avi" % i
-            r.start_movie(path)
+            new_path = os.path.splitext(path)[0]+"-%i.avi" % i
+            r.start_record(new_path)
 
     def stop_record(self):
         for r in self.recorders:
-            r.stop_movie()
+            r.stop_record()
 
     def run_forever(self):
         while 1:
@@ -157,7 +164,7 @@ class Controller(object):
     def shutdown(self):
         for r in self.recorders:
             r.stop_display()
-            r.close()  # gives weird vimba error but doesn't cause a problem?
+            r.close()
 
 
 class RecorderProxy(object):
@@ -173,8 +180,9 @@ class RecorderProxy(object):
         self._setup_subprocess()
 
     def _setup_subprocess(self):
-        exec_str = "python %s %s" % (record.__file__,
-                                     self.cam_id)
+        exec_str = "python %s %s -p %s" % (record.__file__,
+                                           self.cam_id,
+                                           self.port)
         print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -199,9 +207,22 @@ class RecorderProxy(object):
 if __name__ == '__main__':
     
     ## TODO: CLI
+    import signal
+    import sys
 
     con = Controller()
+    
+    con.add_recorder("0")
+    con.add_recorder("50-0536873740")
+    
+    time.sleep(3)
+    
+    con.start_display()
+
+    def exit(signal, frame):
+        con.shutdown()
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, exit)
 
     con.run_forever()
-
-    con.shutdown()

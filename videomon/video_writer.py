@@ -43,11 +43,11 @@ class VideoWriter(object):
         if i0.ndim == 2:
             #greyscale
             self.frame_size = shape[::-1]
-            self.color=False
+            self.color = False
         elif i0.ndim == 3:
             #color
             self.frame_size = (shape[1], shape[0])
-            self.color=True
+            self.color = True
 
         self.video = MovieFile(self.destination,
                                self.frame_size,
@@ -75,7 +75,7 @@ class VideoWriter(object):
                 img = imread(img_path)
                 self.video.add_frame(img)
                 if self.display:
-                    if i % 5 == 0:
+                    if i % 10 == 0:
                         cv2.imshow(self.temp_path, img)
                         cv2.waitKey(1)
                 os.remove(img_path)
@@ -158,11 +158,6 @@ class MovieFile(object):
                 binary_data = movie_file.read()
                 vbuffer = np.string_(binary_data)
                 f.create_dataset("movie", data=vbuffer)
-
-            frame_intervals = np.diff(np.array(self.frame_times,
-                                               dtype=np.float64))
-            f.create_dataset("frame_intervals",
-                             data=frame_intervals)
 
     def close(self):
         self.cv2_movie.release()

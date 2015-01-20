@@ -17,6 +17,7 @@ import subprocess
 import cv2
 import numpy as np
 from tifffile import imsave
+import h5py
 
 from toolbox.misc.timer import timeit
 import video_writer
@@ -72,6 +73,8 @@ class BaseRecorder(object):
 
     def start_movie(self, path):
         print("PATH:", path)
+        if self.display:
+            self.stop_display()
         if self.output_movie:
             self.stop_movie()
         temp_path = os.path.splitext(path)[0]
@@ -82,10 +85,11 @@ class BaseRecorder(object):
         self._start_sync()
 
     def stop_movie(self):
-        self.output_movie.close()
+        self.output_movie.close(self.frametimes)
         self.output_movie = None
 
         self._stop_sync()
+        self.start_display()
 
     def _stop_sync(self):
         """
@@ -150,12 +154,12 @@ class BaseRecorder(object):
         return None
 
     def close(self):
-        self.cam.release()
         self._clear_sync()
         if self.display:
             self.stop_display()
         if self.output_movie:
             self.stop_movie()
+        self.cam.release()
 
 
 class RecorderAVT(BaseRecorder):
@@ -245,7 +249,7 @@ class RecorderAVT(BaseRecorder):
             self.cam.queueFrame()
             self._init = True
 
-        self.cam.retrieveFrame(100)
+        self.cam.retrieveFrame(1000)
         self.cam.queueFrame()
         frame = self.cam.frame_to_ndarray()
         # frame = self.cam.getImage(100)
@@ -296,6 +300,7 @@ class RecorderWebcam(BaseRecorder):
                  port=10001):
 
         self.index = int(index)
+        self.cam_id = str(self.index)
         self.size = size
         self.port = port
 
@@ -394,9 +399,19 @@ class MovieFileProxy(object):
         imsave(img_path, frame)
         self.frame += 1
 
-    def close(self):
+    def close(self, frame_times=[]):
         self.sock.sendto(str(self.frame), ("localhost", self.port))
         self.sp.wait()
+        #add frame intervals
+        if frame_times:
+            name, ext = os.path.splitext(self.destination)
+            path = name + ".h5"
+            with h5py.File(path, 'a') as f:
+                frame_intervals = np.diff(np.array(frame_times,
+                                                   dtype=np.float64))
+                f.create_dataset("frame_intervals",
+                                 data=frame_intervals)
+        
 
 
 if __name__ == '__main__':
@@ -408,7 +423,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("camera_id", type=str,
                         help="Camera ID")
-    parser.add_argument("output_path", type=str,
+    parser.add_argument("-o", "--output_path", type=str,
                         help="Output path for avi.", default="")
     parser.add_argument("-s", "--size", type=str,
                         help="Size of image WxH format", default="")
@@ -432,14 +447,17 @@ if __name__ == '__main__':
         offset = None
 
     if args.camera_id.isdigit():
-        recorder = RecorderWebcam(index=args.camera_id)
+        recorder = RecorderWebcam(index=args.camera_id,
+                                  port=args.port,)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,
-                               offset=offset,)
+                               offset=offset,
+                               port=args.port,)
 
     def exit(signal, frame):
-        recorder.stop_movie()
+        if recorder.output_movie:
+            recorder.stop_movie()
         recorder.close()
         print("FPS: %f" % (1.0/np.mean(np.diff(recorder.frametimes))))
         sys.exit(0)
