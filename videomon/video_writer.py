@@ -22,12 +22,13 @@ class VideoWriter(object):
 
     """
     def __init__(self, temp_path, destination="", start_index=0,
-                 port=10001, display=True):
+                 port=10001, display=True, fps=30.0):
         self.temp_path = temp_path
         self.start_index = start_index
         self.folder = os.path.dirname(temp_path)
         self.prefix = os.path.basename(temp_path)
         self.display = display
+        self.fps = fps
 
         if not destination:
             self.destination = os.path.join(self.folder,
@@ -36,7 +37,7 @@ class VideoWriter(object):
             self.destination = destination
 
         #read the first image to get frame size
-        i0_filename = "%s0.tif" % self.prefix
+        i0_filename = "%s_0.tif" % self.prefix
         i0_path = os.path.join(self.folder, i0_filename)
         i0 = imread(i0_path)
         shape = i0.shape
@@ -52,7 +53,7 @@ class VideoWriter(object):
         self.video = MovieFile(self.destination,
                                self.frame_size,
                                cv2.cv.CV_FOURCC(*"MPEG"),
-                               60.0,
+                               self.fps,
                                self.color)
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -70,7 +71,7 @@ class VideoWriter(object):
         print("Video written at 60 Hz, {}".format(self.frame_size))
         while True:
             try:
-                img_filename = "%s%i.tif" % (self.prefix, i)
+                img_filename = "%s_%i.tif" % (self.prefix, i)
                 img_path = os.path.join(self.folder, img_filename)
                 img = imread(img_path)
                 self.video.add_frame(img)
@@ -109,7 +110,7 @@ class MovieFile(object):
                  path,
                  size,
                  fourcc=cv2.cv.CV_FOURCC(*'MPEG'),
-                 fps=60.0,
+                 fps=30.0,
                  color=False,):
 
         self.path = path
@@ -181,10 +182,12 @@ if __name__ == '__main__':
                         help="UDP communication port.", default=10001)
     parser.add_argument("-d", "--display", help="Show video as your write.",
                         action="store_true")
+    parser.add_argument("-f", "--fps", type=float, help="FPS for video playback.",
+                        default=30.0)
 
     args = parser.parse_args()
 
     vw = VideoWriter(args.temp_path, destination=args.destination,
-                     port=args.udp_port, display=args.display)
+                     port=args.udp_port, display=args.display, fps=args.fps)
 
     vw.run()

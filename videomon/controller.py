@@ -125,7 +125,7 @@ class Controller(object):
         while 1:
             stop = self.check_udp()  # from tango device
             if stop:
-                break
+                self.shutdown()
 
     def check_udp(self):
         """
@@ -165,6 +165,8 @@ class Controller(object):
         for r in self.recorders:
             r.stop_display()
             r.close()
+        print("Controller shutting down...")
+        sys.exit(0)
 
 
 class RecorderProxy(object):
@@ -211,13 +213,13 @@ if __name__ == '__main__':
     import sys
 
     con = Controller()
-    
-    con.add_recorder("0")
-    con.add_recorder("50-0536873740")
-    
+
+    #con.add_recorder("0")
+    #con.add_recorder("50-0536873740")
+
     time.sleep(3)
     
-    con.start_display()
+    #con.start_display()
 
     def exit(signal, frame):
         con.shutdown()

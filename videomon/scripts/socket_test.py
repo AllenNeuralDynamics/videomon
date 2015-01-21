@@ -10,8 +10,8 @@ import socket
 
 if __name__ == '__main__':
     
-    #data = "1C:/tmp/test.avi"
-    data = "0"
+    data = "1C:/tmp/test.avi"
+    #data = "4"
 
     address = ("localhost", 10000)
 

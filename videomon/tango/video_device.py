@@ -148,6 +148,16 @@ class VideoDevice(Device):
         self.cameras.append(cam_id)
 
     @command(dtype_in=str, dtype_out=None)
+    def load_config(self, config_path):
+        recorder_list = []
+        with open(config_path, 'r') as f:
+            recorder_list = f.readlines()
+        print("Config_loaded: %s" % recorder_list)
+        for r in recorder_list:
+            self.add_recorder(r)
+            time.sleep(0.2)
+
+    @command(dtype_in=str, dtype_out=None)
     def copy_dataset(self, folder):
         """
         Copy a dataset to a specified folder.
@@ -186,39 +196,60 @@ class VideoDevice(Device):
         """
         Kills the current controller instance.
         """
-        CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP, CONTROLLER_PORT))
-        self.sp = None
+        if self.sp:
+            CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP, CONTROLLER_PORT))
+            self.sp.wait()
+            self.sp = None
+        else:
+            raise RuntimeError("No controller is running.")
 
     def _start_display(self):
         """
         Starts the display.
         """
-        CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
+        if self.sp:
+            CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
+        else:
+            raise RuntimeError("No controller is running.")
 
     def _stop_display(self):
         """
         Stops the display.
         """
-        CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
+        if self.sp:
+            CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
+        else:
+            raise RuntimeError("No controller is running.")
 
     def _start_recording(self, path):
         """
         Starts a recording.
         """
-        CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
+        if self.sp:
+            CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
+        else:
+            raise RuntimeError("No controller is running.")
 
     def _stop_recording(self):
         """
         Stops recording.
         """
-        CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
+        if self.sp:
+            CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
+        else:
+            raise RuntimeError("No controller is running.")
 
     def _add_recorder(self, cam_id):
         """
         Adds a camera to the recorder.
         """
-        CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
-                                                 CONTROLLER_PORT))
+        if self.sp:
+            CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
+                                                     CONTROLLER_PORT))
+        else:
+            raise RuntimeError("No controller is running.")
+
+##TODO: MAKE A CONTROLLER PROXY CLASS TO FIX THE REDUNDANT MESS ABOVE
 
 
 if __name__ == "__main__":

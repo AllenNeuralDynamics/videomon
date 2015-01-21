@@ -13,6 +13,7 @@ import time
 import os
 import socket
 import subprocess
+import sys
 
 import cv2
 import numpy as np
@@ -72,6 +73,9 @@ class BaseRecorder(object):
         self.sock.settimeout(0.0)
 
     def start_movie(self, path):
+        """
+        Overwritten in both camera type implementations ATM
+        """
         print("PATH:", path)
         if self.display:
             self.stop_display()
@@ -81,15 +85,15 @@ class BaseRecorder(object):
         print("TEMP PATH:", temp_path)
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
-                                           port=self.port+100)
-        self._start_sync()
+                                           port=self.port+100,
+                                           fps=30.0)
 
     def stop_movie(self):
-        self.output_movie.close(self.frametimes)
-        self.output_movie = None
+        if self.output_movie:
+            self.output_movie.close(self.frametimes)
+            self.output_movie = None
 
-        self._stop_sync()
-        self.start_display()
+            self.start_display()
 
     def _stop_sync(self):
         """
@@ -114,8 +118,9 @@ class BaseRecorder(object):
             self.display = [cv2.namedWindow(self.cam_id)]
 
     def stop_display(self):
-        cv2.destroyWindow(self.cam_id)
-        self.display = None
+        if self.display:
+            cv2.destroyWindow(self.cam_id)
+            self.display = None
 
     def run_forever(self):
         while 1:
@@ -160,6 +165,7 @@ class BaseRecorder(object):
         if self.output_movie:
             self.stop_movie()
         self.cam.release()
+        sys.exit(0)
 
 
 class RecorderAVT(BaseRecorder):
@@ -243,6 +249,19 @@ class RecorderAVT(BaseRecorder):
     def _clear_sync(self):
         pass
 
+    def start_movie(self, path):
+        print("PATH:", path)
+        if self.display:
+            self.stop_display()
+        if self.output_movie:
+            self.stop_movie()
+        temp_path = os.path.splitext(path)[0]
+        print("TEMP PATH:", temp_path)
+        self.output_movie = MovieFileProxy(temp_path=temp_path,
+                                           destination=path,
+                                           port=self.port+100,
+                                           fps=60.0,)
+
     #@timeit
     def next_frame(self):
         if not self._init:
@@ -316,24 +335,44 @@ class RecorderWebcam(BaseRecorder):
             from toolbox.IO.nidaq import DigitalOutput
             ## TODO: Don't hardcode this
             self.do = DigitalOutput('Dev1', 0)
+            self.do.start()
         except ImportError as e:
             print("Couldn't import NI toolbox:" % e)
             self.do = None
 
     def _start_sync(self):
-        if self.do:
-            self.do.start()
+        pass
 
     def _stop_sync(self):
         pass
 
     def _clear_sync(self):
         if self.do:
+            self.do.writeBit(0, 0)
             self.do.clear()
 
+    def start_movie(self, path):
+        print("PATH:", path)
+        if self.display:
+            self.stop_display()
+        if self.output_movie:
+            self.stop_movie()
+        temp_path = os.path.splitext(path)[0]
+        print("TEMP PATH:", temp_path)
+        self.output_movie = MovieFileProxy(temp_path=temp_path,
+                                           destination=path,
+                                           port=self.port+100,
+                                           fps=30.0)
+
     def next_frame(self):
+        if self.output_movie and self.do:
+            self.do.writeBit(0, 1)
+
         frame = self.cam.retrieveFrame()
         self.cam.queueFrame()
+
+        if self.output_movie and self.do:
+            self.do.writeBit(0, 0)
 
         self.frametimes.append(time.clock())
         if frame is not None:
@@ -376,26 +415,28 @@ class MovieFileProxy(object):
     >>> mfp.close()
 
     """
-    def __init__(self, temp_path, destination, port=10001):
+    def __init__(self, temp_path, destination, port=10001, fps=30.0):
 
         self.temp_path = temp_path
         self.destination = destination
         self.port = port
+        self.fps = fps
         self.frame = 0
 
         self._setup_subprocess()
 
     def _setup_subprocess(self):
-        exec_str = "python %s %s %s -p %s -d" % (video_writer.__file__,
-                                                 self.temp_path,
-                                                 self.destination,
-                                                 self.port)
+        exec_str = "python %s %s %s -p %s -f %s -d" % (video_writer.__file__,
+                                                       self.temp_path,
+                                                       self.destination,
+                                                       self.port,
+                                                       self.fps)
         print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def add_frame(self, frame):
-        img_path = "%s%i.tif" % (self.temp_path, self.frame)
+        img_path = "%s_%i.tif" % (self.temp_path, self.frame)
         imsave(img_path, frame)
         self.frame += 1
 
