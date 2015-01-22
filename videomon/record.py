@@ -225,12 +225,23 @@ class RecorderAVT(BaseRecorder):
 
         if self.size:
             if self.size[0]:
-                self.cam.setProperty("Width", self.size[0])
+                sensor_width = self.cam.getProperty("SensorWidth")
+                if sensor_width > self.size[0]:
+                    self.cam.setProperty("Width", self.size[0])
+                else:
+                    print("Requested width too large for sensor. Try < %s" % sensor_width)
             if self.size[1]:
-                self.cam.setProperty("Height", self.size[1])
-        if self.offset:
-            self.cam.setProperty("OffsetX", self.offset[0])
-            self.cam.setProperty("OffsetY", self.offset[1])
+                sensor_height = self.cam.getProperty("SensorHeight")
+                if sensor_height > self.size[1]:
+                    self.cam.setProperty("Height", self.size[1])
+                else:
+                    print("Requested height too large for sensor. Try < %s" % sensor_height)
+        try:
+            if self.offset:
+                self.cam.setProperty("OffsetX", self.offset[0])
+                self.cam.setProperty("OffsetY", self.offset[1])
+        except Exception as e:
+            print("Couldn't set offsets: %s" % e)
         self.cam.setProperty("PixelFormat", "Mono8")
 
     def _setup_sync(self):
@@ -328,6 +339,16 @@ class RecorderWebcam(BaseRecorder):
     def _setup_camera(self):
         from toolbox.Cameras.webcam import Camera
         self.cam = Camera(self.index, verbose=True)
+
+        if self.size:
+            try:
+                self.cam.setProperty("width", self.size[0])
+                self.cam.setProperty("height", self.size[1])
+            except Exception as e:
+                print("Failed to set camera size: %s" % e)
+
+        ##TODO: Handle offset.
+
         self.cam.queueFrame()
 
     def _setup_sync(self):
@@ -337,7 +358,10 @@ class RecorderWebcam(BaseRecorder):
             self.do = DigitalOutput('Dev1', 0)
             self.do.start()
         except ImportError as e:
-            print("Couldn't import NI toolbox:" % e)
+            print("Couldn't import NI toolbox: %s" % e)
+        except Exception as e:
+            print("Couldn't start sync output: %s" % e)
+        finally:
             self.do = None
 
     def _start_sync(self):
@@ -489,7 +513,8 @@ if __name__ == '__main__':
 
     if args.camera_id.isdigit():
         recorder = RecorderWebcam(index=args.camera_id,
-                                  port=args.port,)
+                                  port=args.port,
+                                  size=size,)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,

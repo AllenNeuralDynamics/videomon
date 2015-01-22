@@ -71,7 +71,7 @@ class Controller(object):
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
-    def add_recorder(self, camera_id):
+    def add_recorder(self, camera_id, size=None, offset=None):
         """
         Adds a recorder to the process.
 
@@ -92,7 +92,9 @@ class Controller(object):
         try:
             port = self.port + len(self.recorders) + 1
             self.recorders.append(RecorderProxy(cam_id=camera_id,
-                                                port=port))
+                                                port=port,
+                                                size=size,
+                                                offset=offset,))
             time.sleep(1)
         except Exception as e:
             print("Error starting recorder: %s" % e)
@@ -154,7 +156,9 @@ class Controller(object):
                 self.shutdown()
                 return 1
             elif data[0] == "5":
-                self.add_recorder(data[1:])
+                recorder_str = data[1:]
+                recorder_list = recorder_str.split(" ")
+                self.add_recorder(*recorder_list)
             else:
                 print("Command not understood: %s" % data)
         except socket.error:
@@ -174,9 +178,12 @@ class RecorderProxy(object):
     Fake recorder.  Just sets up a recording subprocess and controls it with
         UDP.
     """
-    def __init__(self, cam_id, port=9001):
+    def __init__(self, cam_id, port=9001, size=None, offset=None):
 
         self.cam_id = cam_id
+        self.port = port
+        self.size = size
+        self.offset = offset
         self.port = port
 
         self._setup_subprocess()
@@ -185,6 +192,11 @@ class RecorderProxy(object):
         exec_str = "python %s %s -p %s" % (record.__file__,
                                            self.cam_id,
                                            self.port)
+        if self.size:
+            exec_str += " -s %s" % self.size
+        if self.offset:
+            exec_str += " -d %s" % self.offset
+
         print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -215,7 +227,7 @@ if __name__ == '__main__':
     con = Controller()
 
     #con.add_recorder("0")
-    #con.add_recorder("50-0536873740")
+    #con.add_recorder("50-0536873740", "450x450")
 
     time.sleep(3)
     

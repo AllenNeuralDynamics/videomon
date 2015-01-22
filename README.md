@@ -53,3 +53,4 @@ Use the tango commands to add cameras, start/stop recording, etc.
 
 ## Known Issues ##
 
+![issues](http://i.imgur.com/Idj2H.gif)
