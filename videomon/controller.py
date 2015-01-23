@@ -3,7 +3,7 @@ controller.py
 
 @author: derricw
 
-Control layer for AVT video recorders.  Should allow for control over multiple
+Control layer for AVT video recorders. Allows for control over multiple
     cameras.
 
 """

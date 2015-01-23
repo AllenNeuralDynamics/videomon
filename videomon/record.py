@@ -7,6 +7,19 @@ record.py
 Recording layer for AVT video recording.  Allows recording and displaying feed
     from a single AVT camera.
 
+CLI Examples:
+
+    $> record.py 0 test.avi  #start recording on webcam 0, CTRL+C to stop
+
+    $> record.py 50-012345567  test.avi  #record on an AVT camera
+
+Python Examples:
+
+    >>> r = RecorderWebcam(index=0)
+    >>> r.start_display()
+    >>> r.start_movie()
+    >>> r.run_forever()  # CTRL+C to stop
+
 """
 from __future__ import print_function
 import time
@@ -26,7 +39,8 @@ import video_writer
 
 class BaseRecorder(object):
     """
-    Generic Recorder.
+    Generic Recorder.  Other recorders inherit this.  Shouldn't be used
+        on its own.
     """
     def __init__(self, port, **kwargs):
         #setup the Camera
@@ -359,9 +373,9 @@ class RecorderWebcam(BaseRecorder):
             self.do.start()
         except ImportError as e:
             print("Couldn't import NI toolbox: %s" % e)
+            self.do = None
         except Exception as e:
             print("Couldn't start sync output: %s" % e)
-        finally:
             self.do = None
 
     def _start_sync(self):
@@ -469,6 +483,10 @@ class MovieFileProxy(object):
         self.sp.wait()
         #add frame intervals
         if frame_times:
+            avg_frame_interval = np.mean(np.diff(np.array(frame_times,
+                                                          dtype=np.float64)))
+            print("%s -> Avg frame rate: %s" % (self.destination,
+                                                1.0/avg_frame_interval))
             name, ext = os.path.splitext(self.destination)
             path = name + ".h5"
             with h5py.File(path, 'a') as f:
