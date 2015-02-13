@@ -47,7 +47,7 @@ class Controller(object):
 
     def __init__(self, port=10000, camera_ids=None):
         self.recorders = []
-        self.port = 10000
+        self.port = port
 
         self.setup_socket()
 
@@ -95,7 +95,8 @@ class Controller(object):
                                                 port=port,
                                                 size=size,
                                                 offset=offset,))
-            time.sleep(1)
+            #wait for recorder to finish
+            self._wait_for_completion(10)
         except Exception as e:
             print("Error starting recorder: %s" % e)
 
@@ -159,11 +160,25 @@ class Controller(object):
                 recorder_str = data[1:]
                 recorder_list = recorder_str.split(" ")
                 self.add_recorder(*recorder_list)
+                #send response to tando device if it is listening
+                self.sock.sendto("#", ('localhost', 9999))
             else:
                 print("Command not understood: %s" % data)
         except socket.error:
             pass  # don't care about non-blocking socket errors
         return None
+
+    def _wait_for_completion(self, seconds):
+        for i in range(seconds):
+
+            try:
+                data, addr = self.sock.recvfrom(128)
+                if data[0] == "#":
+                    print("controller -> add_recorder complete!")
+                    return
+            except socket.error:
+                time.sleep(1)
+        print("controller -> add_recorder timed out!")
 
     def shutdown(self):
         for r in self.recorders:
@@ -229,9 +244,9 @@ if __name__ == '__main__':
     #con.add_recorder("0")
     #con.add_recorder("50-0536873740", "450x450")
 
-    time.sleep(3)
+    #time.sleep(3)
     
-    #con.start_display()
+    con.start_display()
 
     def exit(signal, frame):
         con.shutdown()

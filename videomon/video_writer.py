@@ -16,6 +16,8 @@ from tifffile import imread
 import cv2
 import h5py
 
+from videomon import __version__
+
 
 class VideoWriter(object):
     """
@@ -151,6 +153,7 @@ class MovieFile(object):
                 'frames': len(self.frame_times),
                 'filename': self.path,
                 'processed_on': "unprocessed",
+                'version': __version__,
             }
             meta = np.string_(str(meta))
             f.create_dataset('video_metadata', data=meta)

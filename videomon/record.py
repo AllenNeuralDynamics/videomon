@@ -64,7 +64,10 @@ class BaseRecorder(object):
         #track frametimes
         self.frametimes = []
 
-    def setup_camera(self):
+        #inform controller of setup complete
+        self.sock.sendto("#", ("localhost", 10000))
+
+    def _setup_camera(self):
         """
         This method to be overwritten by extending classes.
         """
@@ -257,6 +260,8 @@ class RecorderAVT(BaseRecorder):
         except Exception as e:
             print("Couldn't set offsets: %s" % e)
         self.cam.setProperty("PixelFormat", "Mono8")
+
+        super(RecorderAVT, self)._setup_camera()
 
     def _setup_sync(self):
         #setup IO?
@@ -494,7 +499,7 @@ class MovieFileProxy(object):
                                                    dtype=np.float64))
                 f.create_dataset("frame_intervals",
                                  data=frame_intervals)
-        
+
 
 
 if __name__ == '__main__':
@@ -514,6 +519,8 @@ if __name__ == '__main__':
                         help="Offset of camera chip, WxH format.", default="")
     parser.add_argument("-p", "--port", type=int, default=9000,
                         help="Com port for external control.")
+    parser.add_argument("-v", "--viewer", help="Start viewer on startup.",
+                        action="store_true")
 
     args = parser.parse_args()
 
@@ -547,6 +554,9 @@ if __name__ == '__main__':
         sys.exit(0)
 
     signal.signal(signal.SIGINT, exit)
+
+    if args.viewer:
+        recorder.start_display()
 
     if args.output_path:
         recorder.start_movie(args.output_path)

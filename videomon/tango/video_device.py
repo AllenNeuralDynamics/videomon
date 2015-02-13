@@ -24,8 +24,13 @@ from PyTango import DevState, AttrWriteType
 
 CONTROLLER_IP = "localhost"
 CONTROLLER_PORT = 10000
-
 CONTROLLERSOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+DEVICE_IP = "localhost"
+DEVICE_PORT = 9999
+DEVICE_SOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+DEVICE_SOCKET.bind((DEVICE_IP, DEVICE_PORT))
+DEVICE_SOCKET.settimeout(0.0)
 
 
 class VideoDevice(Device):
@@ -180,9 +185,8 @@ class VideoDevice(Device):
         """
         #check to see if a script is already running
         if self.sp:
-            if self.sp.poll() is None:
-                raise RuntimeError("A controller is currently running.\
-                    Please end it before starting a new one.")
+            print("Attempted to start a controller that is already running.")
+            return
 
         controller_executable = os.path.join(os.path.dirname(os.getcwd()),
                                              "controller.py")
@@ -201,7 +205,8 @@ class VideoDevice(Device):
             self.sp.wait()
             self.sp = None
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
 
     def _start_display(self):
         """
@@ -210,7 +215,8 @@ class VideoDevice(Device):
         if self.sp:
             CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
 
     def _stop_display(self):
         """
@@ -219,7 +225,8 @@ class VideoDevice(Device):
         if self.sp:
             CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
 
     def _start_recording(self, path):
         """
@@ -228,7 +235,8 @@ class VideoDevice(Device):
         if self.sp:
             CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
 
     def _stop_recording(self):
         """
@@ -237,7 +245,8 @@ class VideoDevice(Device):
         if self.sp:
             CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
 
     def _add_recorder(self, cam_id):
         """
@@ -246,8 +255,22 @@ class VideoDevice(Device):
         if self.sp:
             CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
                                                      CONTROLLER_PORT))
+            #wait for recorder
+            self._wait_for_completion(10)
         else:
-            raise RuntimeError("No controller is running.")
+            print("No controller is running.")
+            return
+
+    def _wait_for_completion(self, seconds):
+        for i in range(seconds):
+            try:
+                data, addr = DEVICE_SOCKET.recvfrom(128)
+                if data[0] == "#":
+                    print("video_device -> controller -> add_recorder complete!")
+                    return
+            except socket.error:
+                time.sleep(1)
+        print("video_device -> controller -> add_recorder complete!")
 
 ##TODO: MAKE A CONTROLLER PROXY CLASS TO FIX THE REDUNDANT MESS ABOVE
 
