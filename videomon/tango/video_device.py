@@ -149,8 +149,12 @@ class VideoDevice(Device):
 
     @command(dtype_in=str, dtype_out=None)
     def add_recorder(self, cam_id):
-        self._add_recorder(cam_id)
-        self.cameras.append(cam_id)
+        if cam_id in self.cameras:
+            print("Camera already exists: %s" % cam_id)
+            return
+        else:
+            self._add_recorder(cam_id)
+            self.cameras.append(cam_id)
 
     @command(dtype_in=str, dtype_out=None)
     def load_config(self, config_path):
