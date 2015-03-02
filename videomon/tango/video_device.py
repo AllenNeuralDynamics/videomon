@@ -21,11 +21,14 @@ from PyTango.server import server_run
 from PyTango.server import Device, DeviceMeta
 from PyTango.server import attribute, command
 from PyTango import DevState, AttrWriteType
+import PyTango
 
+# Outgoing
 CONTROLLER_IP = "localhost"
 CONTROLLER_PORT = 10000
 CONTROLLERSOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
+# Incoming
 DEVICE_IP = "localhost"
 DEVICE_PORT = 9999
 DEVICE_SOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -59,6 +62,11 @@ class VideoDevice(Device):
         access=AttrWriteType.READ_WRITE,
         )
 
+    delete_on_copy = attribute(
+        dtype=bool,
+        access=AttrWriteType.READ_WRITE,
+        )
+
 #------------------------------------------------------------------------------
 # INIT
 #------------------------------------------------------------------------------
@@ -70,6 +78,7 @@ class VideoDevice(Device):
         self.set_state(DevState.ON)
         self.set_status("READY")
         self.attr_error_handler = ""
+        self.attr_delete_on_copy = False
 
         self.sp = None
 
@@ -91,6 +100,12 @@ class VideoDevice(Device):
 
     def write_error_handler(self, data):
         self.attr_error_handler = data
+
+    def read_delete_on_copy(self):
+        return self.attr_delete_on_copy
+
+    def write_delete_on_copy(self, data):
+        self.attr_delete_on_copy = data
 
 #------------------------------------------------------------------------------
 # Commands
@@ -178,6 +193,21 @@ class VideoDevice(Device):
                 dest_path = os.path.join(folder, fname)
                 copyfile(movie, dest_path)
 
+    @command(dtype_in=PyTango.DevVarStringArray, dtype_out=None)
+    def copy_arbitrary_file(self, path_tuple):
+        """
+        Copy an arbitrary file to a specified path.
+
+        (source, destination)
+
+        """
+        source, destination = path_tuple
+        print('Copying dataset:\n %s -> %s' % (source, destination))
+        copyfile(source, destination)
+        print("... Finished!")
+        if self.attr_delete_on_copy:
+            os.remove(source)
+            print("*** Local copy removed ***")
 
 #------------------------------------------------------------------------------
 # Methods
