@@ -89,22 +89,6 @@ class BaseRecorder(object):
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
-    def start_movie(self, path):
-        """
-        Overwritten in both camera type implementations ATM
-        """
-        print("PATH:", path)
-        if self.display:
-            self.stop_display()
-        if self.output_movie:
-            self.stop_movie()
-        temp_path = os.path.splitext(path)[0]
-        print("TEMP PATH:", temp_path)
-        self.output_movie = MovieFileProxy(temp_path=temp_path,
-                                           destination=path,
-                                           port=self.port+100,
-                                           fps=30.0)
-
     def stop_movie(self):
         if self.output_movie:
             self.output_movie.close(self.frametimes)
@@ -220,13 +204,16 @@ class RecorderAVT(BaseRecorder):
                  cam_id="",
                  size=None,
                  offset=None,
-                 port=10001):
+                 port=10001,
+                 fliplr=False,
+                 ):
 
         self.index = index
         self.cam_id = cam_id
         self.size = size
         self.offset = offset
         self.port = port
+        self.fliplr = fliplr
 
         super(RecorderAVT, self).__init__(self.port)
 
@@ -290,7 +277,8 @@ class RecorderAVT(BaseRecorder):
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
-                                           fps=60.0,)
+                                           fps=60.0,
+                                           )
 
     #@timeit
     def next_frame(self):
@@ -301,10 +289,11 @@ class RecorderAVT(BaseRecorder):
         self.cam.retrieveFrame(1000)
         self.cam.queueFrame()
         frame = self.cam.frame_to_ndarray()
-        # frame = self.cam.getImage(100)
 
         self.frametimes.append(time.clock())
         if frame is not None:
+            if self.fliplr:
+                frame = np.fliplr(frame)
             if self.output_movie:
                 self.output_movie.add_frame(frame)
             if self.display:
@@ -346,12 +335,14 @@ class RecorderWebcam(BaseRecorder):
     def __init__(self,
                  index=0,
                  size=None,
-                 port=10001):
+                 port=10001,
+                 fliplr=False):
 
         self.index = int(index)
         self.cam_id = str(self.index)
         self.size = size
         self.port = port
+        self.fliplr = fliplr
 
         super(RecorderWebcam, self).__init__(self.port)
 
@@ -405,7 +396,7 @@ class RecorderWebcam(BaseRecorder):
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
-                                           fps=30.0)
+                                           fps=30.0,)
 
     def next_frame(self):
         if self.output_movie and self.do:
@@ -419,6 +410,8 @@ class RecorderWebcam(BaseRecorder):
 
         self.frametimes.append(time.clock())
         if frame is not None:
+            if self.fliplr:
+                frame = np.fliplr(frame)
             if self.output_movie:
                 self.output_movie.add_frame(frame)
             if self.display:
@@ -458,13 +451,20 @@ class MovieFileProxy(object):
     >>> mfp.close()
 
     """
-    def __init__(self, temp_path, destination, port=10001, fps=30.0):
+    def __init__(self,
+                 temp_path,
+                 destination,
+                 port=10001,
+                 fps=30.0,
+                 fliplr=False,
+                 ):
 
         self.temp_path = temp_path
         self.destination = destination
         self.port = port
         self.fps = fps
         self.frame = 0
+        self.fliplr = fliplr
 
         self._setup_subprocess()
 
@@ -473,7 +473,8 @@ class MovieFileProxy(object):
                                                        self.temp_path,
                                                        self.destination,
                                                        self.port,
-                                                       self.fps)
+                                                       self.fps,
+                                                       )
         print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -521,6 +522,8 @@ if __name__ == '__main__':
                         help="Com port for external control.")
     parser.add_argument("-v", "--viewer", help="Start viewer on startup.",
                         action="store_true")
+    parser.add_argument("-r", "--reverse", help="Flip image LR.",
+                        action="store_true")
 
     args = parser.parse_args()
 
@@ -539,12 +542,14 @@ if __name__ == '__main__':
     if args.camera_id.isdigit():
         recorder = RecorderWebcam(index=args.camera_id,
                                   port=args.port,
-                                  size=size,)
+                                  size=size,
+                                  fliplr=args.reverse)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,
                                offset=offset,
-                               port=args.port,)
+                               port=args.port,
+                               fliplr=args.reverse)
 
     def exit(signal, frame):
         if recorder.output_movie:

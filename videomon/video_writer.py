@@ -21,7 +21,7 @@ from videomon import __version__
 
 class VideoWriter(object):
     """
-
+    Writes a sequence of images to a video.
     """
     def __init__(self, temp_path, destination="", start_index=0,
                  port=10001, display=True, fps=30.0):
@@ -64,13 +64,17 @@ class VideoWriter(object):
 
         if self.display:
             cv2.namedWindow(self.temp_path)
+            if self.fps == 30.0:
+                cv2.moveWindow(self.temp_path, 0, 0)
+            else:
+                cv2.moveWindow(self.temp_path, 700, 0)
 
     def run(self):
         i = self.start_index
         self.stop_index = None
         print("Reading frames at: %s" % self.temp_path)
         print("Writing video to %s" % self.destination)
-        print("Video written at 60 Hz, {}".format(self.frame_size))
+        print("Video written at {} Hz, {}".format(self.fps, self.frame_size))
         while True:
             try:
                 img_filename = "%s_%i.tif" % (self.prefix, i)
@@ -191,6 +195,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     vw = VideoWriter(args.temp_path, destination=args.destination,
-                     port=args.udp_port, display=args.display, fps=args.fps)
+                     port=args.udp_port, display=args.display,
+                     fps=args.fps)
 
     vw.run()

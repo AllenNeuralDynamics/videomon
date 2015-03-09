@@ -71,7 +71,7 @@ class Controller(object):
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
-    def add_recorder(self, camera_id, size=None, offset=None):
+    def add_recorder(self, camera_id, size=None, offset=None, fliplr=False):
         """
         Adds a recorder to the process.
 
@@ -82,6 +82,12 @@ class Controller(object):
         ----------
         camera_id : str
             AVT ID for a camera.
+        size : str
+            Image sizee in WxH format
+        offset : str
+            Image offset in XxY format
+        fliplr : bool
+            Reverses image left-to-right
 
         Examples
         --------
@@ -89,12 +95,16 @@ class Controller(object):
         >>> cam.add_recorder("50-5012387391")
 
         """
+        if isinstance(fliplr, str):
+            fliplr = eval(fliplr)
         try:
             port = self.port + len(self.recorders) + 1
             self.recorders.append(RecorderProxy(cam_id=camera_id,
                                                 port=port,
                                                 size=size,
-                                                offset=offset,))
+                                                offset=offset,
+                                                fliplr=bool(fliplr),
+                                                ))
             #wait for recorder to finish
             self._wait_for_completion(10)
         except Exception as e:
@@ -193,24 +203,36 @@ class RecorderProxy(object):
     Fake recorder.  Just sets up a recording subprocess and controls it with
         UDP.
     """
-    def __init__(self, cam_id, port=9001, size=None, offset=None):
+    def __init__(self,
+                 cam_id,
+                 port=9001,
+                 size=None,
+                 offset=None,
+                 fliplr=False,
+                 ):
 
         self.cam_id = cam_id
         self.port = port
         self.size = size
         self.offset = offset
         self.port = port
+        self.fliplr = fliplr
+
+        print("\n%s\n" % fliplr)
 
         self._setup_subprocess()
 
     def _setup_subprocess(self):
         exec_str = "python %s %s -p %s" % (record.__file__,
                                            self.cam_id,
-                                           self.port)
+                                           self.port,
+                                           )
         if self.size:
             exec_str += " -s %s" % self.size
         if self.offset:
             exec_str += " -d %s" % self.offset
+        if self.fliplr:
+            exec_str += " --r"
 
         print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
@@ -242,11 +264,11 @@ if __name__ == '__main__':
     con = Controller()
 
     #con.add_recorder("0")
-    #con.add_recorder("50-0536873740", "450x450")
+    #con.add_recorder("50-0536873740", "450x450", fliplr=True)
 
     #time.sleep(3)
     
-    con.start_display()
+    #con.start_display()
 
     def exit(signal, frame):
         con.shutdown()

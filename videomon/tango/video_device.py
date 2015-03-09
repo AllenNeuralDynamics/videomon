@@ -62,9 +62,29 @@ class VideoDevice(Device):
         access=AttrWriteType.READ_WRITE,
         )
 
+    camera_list = attribute(
+        dtype=str,
+        access=AttrWriteType.READ,
+        )
+
     delete_on_copy = attribute(
         dtype=bool,
         access=AttrWriteType.READ_WRITE,
+        )
+
+    is_recording = attribute(
+        dtype=bool,
+        access=AttrWriteType.READ,
+        )
+
+    is_display = attribute(
+        dtype=bool,
+        access=AttrWriteType.READ,
+        )
+
+    controller_started = attribute(
+        dtype=bool,
+        access=AttrWriteType.READ,
         )
 
 #------------------------------------------------------------------------------
@@ -81,6 +101,10 @@ class VideoDevice(Device):
         self.attr_delete_on_copy = False
 
         self.sp = None
+
+        self.attr_is_recording = False
+        self.attr_is_display = False
+        self.attr_controller_started = False
 
         self.video_paths = []
 
@@ -107,6 +131,18 @@ class VideoDevice(Device):
     def write_delete_on_copy(self, data):
         self.attr_delete_on_copy = data
 
+    def read_is_recording(self):
+        return self.attr_is_recording
+
+    def read_is_display(self):
+        return self.attr_is_display
+
+    def read_controller_started(self):
+        return self.attr_controller_started
+
+    def read_camera_list(self):
+        return str(self.cameras)
+
 #------------------------------------------------------------------------------
 # Commands
 #------------------------------------------------------------------------------
@@ -125,6 +161,10 @@ class VideoDevice(Device):
 
     @command(dtype_in=None, dtype_out=None)
     def start_controller(self):
+        """
+        Starts a camera controller instance.  A controller can have multiple
+            recorders.
+        """
         print("Starting controller...")
         self._start_controller()
 
@@ -138,14 +178,24 @@ class VideoDevice(Device):
 
     @command(dtype_in=None, dtype_out=None)
     def start_display(self):
+        """
+        Starts the display.
+        """
         self._start_display()
 
     @command(dtype_in=None, dtype_out=None)
     def stop_display(self):
+        """
+        Starts the display.
+        """
         self._stop_display()
 
     @command(dtype_in=str, dtype_out=None)
     def start_recording(self, path):
+        """
+        Starts recording the specified path.  If there are multiple recorders,
+            an index (-N) is appended to the file name.
+        """
         self._start_recording(path)
 
         ##TODO: Think of a better way to do this.  Changing the path provided
@@ -160,10 +210,20 @@ class VideoDevice(Device):
 
     @command(dtype_in=None, dtype_out=None)
     def stop_recording(self):
+        """
+        Stops the current recording.
+        """
         self._stop_recording()
 
     @command(dtype_in=str, dtype_out=None)
     def add_recorder(self, cam_id):
+        """
+        Adds a recorder to the controller.
+
+        cam_id : str
+            Format is <cam_id> <size> <offset> <fliplr>
+
+        """
         if cam_id in self.cameras:
             print("Camera already exists: %s" % cam_id)
             return
@@ -173,6 +233,16 @@ class VideoDevice(Device):
 
     @command(dtype_in=str, dtype_out=None)
     def load_config(self, config_path):
+        """
+        Loads a configuration file.  Config file is a text file with this
+            format:
+
+        <cam_id 1> <size 1> <offset 1> <fliplr 1>
+        <cam_id 2> <size 2> <offset 2> <fliplr 2>
+        ...
+        ...
+
+        """
         recorder_list = []
         with open(config_path, 'r') as f:
             recorder_list = f.readlines()
@@ -191,7 +261,12 @@ class VideoDevice(Device):
             for movie in movies:
                 fname = os.path.basename(movie)
                 dest_path = os.path.join(folder, fname)
+                print('Copying dataset:\n %s -> %s' % (movie, dest_path))
                 copyfile(movie, dest_path)
+                print("... Finished")
+                if self.attr_delete_on_copy:
+                    os.remove(movie)
+                    print("*** Local copy removed ***")
 
     @command(dtype_in=PyTango.DevVarStringArray, dtype_out=None)
     def copy_arbitrary_file(self, path_tuple):
@@ -228,6 +303,7 @@ class VideoDevice(Device):
 
         self.sp = subprocess.Popen(exec_string.split())
         print("Subprocess started. PID: {}".format(self.sp.pid))
+        self.attr_controller_started = True
         time.sleep(0.2)
 
     def _kill_controller(self):
@@ -238,6 +314,9 @@ class VideoDevice(Device):
             CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP, CONTROLLER_PORT))
             self.sp.wait()
             self.sp = None
+            self.attr_is_recording = False
+            self.attr_controller_started = False
+            self.attr_is_display = False
         else:
             print("No controller is running.")
             return
@@ -248,6 +327,7 @@ class VideoDevice(Device):
         """
         if self.sp:
             CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
+            self.attr_is_display = True
         else:
             print("No controller is running.")
             return
@@ -258,6 +338,7 @@ class VideoDevice(Device):
         """
         if self.sp:
             CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
+            self.attr_is_display = False
         else:
             print("No controller is running.")
             return
@@ -268,6 +349,7 @@ class VideoDevice(Device):
         """
         if self.sp:
             CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
+            self.attr_is_recording = True
         else:
             print("No controller is running.")
             return
@@ -278,6 +360,7 @@ class VideoDevice(Device):
         """
         if self.sp:
             CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
+            self.attr_is_recording = False
         else:
             print("No controller is running.")
             return
@@ -290,12 +373,18 @@ class VideoDevice(Device):
             CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
                                                      CONTROLLER_PORT))
             #wait for recorder
-            self._wait_for_completion(10)
+            self._wait_for_completion(20)
         else:
             print("No controller is running.")
             return
 
     def _wait_for_completion(self, seconds):
+        """
+        Waits for response from recorder.
+
+        seconds is an INTEGER
+
+        """
         for i in range(seconds):
             try:
                 data, addr = DEVICE_SOCKET.recvfrom(128)
