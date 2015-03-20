@@ -106,7 +106,7 @@ class Controller(object):
                                                 fliplr=bool(fliplr),
                                                 ))
             #wait for recorder to finish
-            self._wait_for_completion(10)
+            self._wait_for_completion(20)
         except Exception as e:
             print("Error starting recorder: %s" % e)
 
@@ -135,6 +135,7 @@ class Controller(object):
             r.stop_record()
 
     def run_forever(self):
+        self.sock.sendto("#", ('localhost', 9999))  # send ready signal if tango device is listening
         while 1:
             stop = self.check_udp()  # from tango device
             if stop:
@@ -186,9 +187,11 @@ class Controller(object):
                 if data[0] == "#":
                     print("controller -> add_recorder complete!")
                     return
+                else:
+                    raise socket.error("no response...")
             except socket.error:
                 time.sleep(1)
-        print("controller -> add_recorder timed out!")
+        print("controller -> add_recorder timed out!")  #fix: should be raise?
 
     def shutdown(self):
         for r in self.recorders:
@@ -218,7 +221,7 @@ class RecorderProxy(object):
         self.port = port
         self.fliplr = fliplr
 
-        print("\n%s\n" % fliplr)
+        print("Image flip L-R: %s" % fliplr)
 
         self._setup_subprocess()
 

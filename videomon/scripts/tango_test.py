@@ -4,9 +4,11 @@ import time
 
 dp = DeviceProxy("video_device/VideoDevice/test")
 
+dp.set_timeout_millis(30000)
+
 dp.start_controller()
 
-dp.add_recorder("50-0536873380")
+dp.load_config(r"C:\tmp\cam_conf.cfg")
 
 dp.start_display()
 

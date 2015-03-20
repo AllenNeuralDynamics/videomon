@@ -305,6 +305,7 @@ class VideoDevice(Device):
         print("Subprocess started. PID: {}".format(self.sp.pid))
         self.attr_controller_started = True
         time.sleep(0.2)
+        self._wait_for_completion(20)
 
     def _kill_controller(self):
         """
@@ -391,9 +392,11 @@ class VideoDevice(Device):
                 if data[0] == "#":
                     print("video_device -> controller -> add_recorder complete!")
                     return
+                else:
+                    raise socket.error("no response...")
             except socket.error:
                 time.sleep(1)
-        print("video_device -> controller -> add_recorder complete!")
+        print("video_device -> controller -> add_recorder timed out!")
 
 ##TODO: MAKE A CONTROLLER PROXY CLASS TO FIX THE REDUNDANT MESS ABOVE
 
