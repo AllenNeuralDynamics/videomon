@@ -30,7 +30,7 @@ import sys
 
 import cv2
 import numpy as np
-from tifffile import imsave
+from lib.tifffile import imsave
 import h5py
 
 from toolbox.misc.timer import timeit
