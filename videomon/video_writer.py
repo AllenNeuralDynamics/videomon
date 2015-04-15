@@ -12,7 +12,7 @@ import socket
 import sys
 
 import numpy as np
-from tifffile import imread
+from lib.tifffile import imread
 import cv2
 import h5py
 
@@ -95,6 +95,9 @@ class VideoWriter(object):
             if (self.stop_index is not None) & (self.stop_index <= i):
                 print("\nStop index received: {}".format(self.stop_index))
                 break
+        self.close()
+
+    def close(self):
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
 
@@ -177,6 +180,7 @@ class MovieFile(object):
 if __name__ == '__main__':
 
     import argparse
+    import signal
 
     parser = argparse.ArgumentParser()
     parser.add_argument("temp_path", type=str,
@@ -197,5 +201,11 @@ if __name__ == '__main__':
     vw = VideoWriter(args.temp_path, destination=args.destination,
                      port=args.udp_port, display=args.display,
                      fps=args.fps)
+
+    def exit(signal, frame):
+        vw.close()
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, exit)
 
     vw.run()

@@ -164,7 +164,7 @@ class BaseRecorder(object):
         if self.display:
             self.stop_display()
         if self.output_movie:
-            self.stop_movie()
+            self.stop_movie(self.frametimes)
         self.cam.release()
         sys.exit(0)
 
@@ -247,6 +247,8 @@ class RecorderAVT(BaseRecorder):
         except Exception as e:
             print("Couldn't set offsets: %s" % e)
         self.cam.setProperty("PixelFormat", "Mono8")
+        self.cam.setProperty("TriggerSource", "FixedRate")
+        self.cam.setProperty("AcquisitionFrameRateAbs", 60)
 
         super(RecorderAVT, self)._setup_camera()
 
@@ -290,11 +292,11 @@ class RecorderAVT(BaseRecorder):
         self.cam.queueFrame()
         frame = self.cam.frame_to_ndarray()
 
-        self.frametimes.append(time.clock())
         if frame is not None:
             if self.fliplr:
                 frame = np.fliplr(frame)
             if self.output_movie:
+                self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
                 cv2.imshow(self.cam_id, frame)
@@ -358,6 +360,7 @@ class RecorderWebcam(BaseRecorder):
                 print("Failed to set camera size: %s" % e)
 
         ##TODO: Handle offset.
+        self.cam.setProperty("exposure", -8)
 
         self.cam.queueFrame()
 
@@ -408,11 +411,11 @@ class RecorderWebcam(BaseRecorder):
         if self.output_movie and self.do:
             self.do.writeBit(0, 0)
 
-        self.frametimes.append(time.clock())
         if frame is not None:
             if self.fliplr:
                 frame = np.fliplr(frame)
             if self.output_movie:
+                self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
                 cv2.imshow(self.cam_id, frame)
