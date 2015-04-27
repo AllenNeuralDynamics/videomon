@@ -93,8 +93,11 @@ class BaseRecorder(object):
         if self.output_movie:
             self.output_movie.close(self.frametimes)
             self.output_movie = None
+            self.frametimes = []
 
             self.start_display()
+
+        self.sock.sendto("#", ("localhost", 10000))
 
     def _stop_sync(self):
         """
@@ -164,7 +167,7 @@ class BaseRecorder(object):
         if self.display:
             self.stop_display()
         if self.output_movie:
-            self.stop_movie(self.frametimes)
+            self.stop_movie()
         self.cam.release()
         sys.exit(0)
 

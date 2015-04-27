@@ -131,8 +131,13 @@ class Controller(object):
             r.start_record(new_path)
 
     def stop_record(self):
+        #tell them to stop
         for r in self.recorders:
             r.stop_record()
+        #wait on them to finish
+        for r in self.recorders:
+            self._wait_for_completion(20)
+        self.sock.sendto("#", ("localhost", 9999))
 
     def run_forever(self):
         self.sock.sendto("#", ('localhost', 9999))  # send ready signal if tango device is listening
@@ -181,7 +186,6 @@ class Controller(object):
 
     def _wait_for_completion(self, seconds):
         for i in range(seconds):
-
             try:
                 data, addr = self.sock.recvfrom(128)
                 if data[0] == "#":
@@ -270,7 +274,7 @@ if __name__ == '__main__':
     #con.add_recorder("50-0536873740", "450x450", fliplr=True)
 
     #time.sleep(3)
-    
+
     #con.start_display()
 
     def exit(signal, frame):

@@ -312,7 +312,8 @@ class VideoDevice(Device):
         Kills the current controller instance.
         """
         if self.sp:
-            CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP, CONTROLLER_PORT))
+            CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP,
+                                          CONTROLLER_PORT))
             self.sp.wait()
             self.sp = None
             self.attr_is_recording = False
@@ -327,7 +328,8 @@ class VideoDevice(Device):
         Starts the display.
         """
         if self.sp:
-            CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP, CONTROLLER_PORT))
+            CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP,
+                                          CONTROLLER_PORT))
             self.attr_is_display = True
         else:
             print("No controller is running.")
@@ -338,7 +340,8 @@ class VideoDevice(Device):
         Stops the display.
         """
         if self.sp:
-            CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP, CONTROLLER_PORT))
+            CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP,
+                                          CONTROLLER_PORT))
             self.attr_is_display = False
         else:
             print("No controller is running.")
@@ -349,7 +352,8 @@ class VideoDevice(Device):
         Starts a recording.
         """
         if self.sp:
-            CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP, CONTROLLER_PORT))
+            CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP,
+                                                   CONTROLLER_PORT))
             self.attr_is_recording = True
         else:
             print("No controller is running.")
@@ -360,8 +364,11 @@ class VideoDevice(Device):
         Stops recording.
         """
         if self.sp:
-            CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP, CONTROLLER_PORT))
+            CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP,
+                                          CONTROLLER_PORT))
             self.attr_is_recording = False
+            #Wait for recorder:
+            self._wait_for_completion(20)
         else:
             print("No controller is running.")
             return
@@ -390,13 +397,13 @@ class VideoDevice(Device):
             try:
                 data, addr = DEVICE_SOCKET.recvfrom(128)
                 if data[0] == "#":
-                    print("video_device -> controller -> add_recorder complete!")
+                    print("video_device -> controller -> order complete!")
                     return
                 else:
                     raise socket.error("no response...")
             except socket.error:
                 time.sleep(1)
-        print("video_device -> controller -> add_recorder timed out!")
+        print("video_device -> controller -> order timed out!")
 
 ##TODO: MAKE A CONTROLLER PROXY CLASS TO FIX THE REDUNDANT MESS ABOVE
 
