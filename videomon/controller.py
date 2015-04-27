@@ -189,13 +189,13 @@ class Controller(object):
             try:
                 data, addr = self.sock.recvfrom(128)
                 if data[0] == "#":
-                    print("controller -> add_recorder complete!")
+                    print("controller -> work complete!")
                     return
                 else:
                     raise socket.error("no response...")
             except socket.error:
                 time.sleep(1)
-        print("controller -> add_recorder timed out!")  #fix: should be raise?
+        print("controller -> work timed out!")  #fix: should be raise?
 
     def shutdown(self):
         for r in self.recorders:
