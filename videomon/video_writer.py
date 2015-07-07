@@ -10,6 +10,7 @@ import time
 import os
 import socket
 import sys
+import logging
 
 import numpy as np
 from lib.tifffile import imread
@@ -28,6 +29,11 @@ class VideoWriter(object):
         self.temp_path = temp_path
         self.start_index = start_index
         self.folder = os.path.dirname(temp_path)
+        if not os.path.isdir(self.folder):
+            try:
+                os.makedirs(self.folder)
+            except:
+                logging.warning("Failed to make folder: %s" % self.folder)
         self.prefix = os.path.basename(temp_path)
         self.display = display
         self.fps = fps
@@ -41,7 +47,15 @@ class VideoWriter(object):
         #read the first image to get frame size
         i0_filename = "%s_0.tif" % self.prefix
         i0_path = os.path.join(self.folder, i0_filename)
-        i0 = imread(i0_path)
+
+        #in case the first image hasn't been written yet for some reason.
+        while 1:
+            try:
+                i0 = imread(i0_path)
+                break
+            except IOError:
+                pass
+
         shape = i0.shape
         if i0.ndim == 2:
             #greyscale
@@ -152,7 +166,6 @@ class MovieFile(object):
             path = path
         else:
             path = os.path.splitext(self.path)[0]+".h5"
-            print("HDF5 written: {}".format(path))
         with h5py.File(path, 'w') as f:
             meta = {
                 'width': self.size[0],
@@ -169,6 +182,7 @@ class MovieFile(object):
                 binary_data = movie_file.read()
                 vbuffer = np.string_(binary_data)
                 f.create_dataset("movie", data=vbuffer)
+        print("HDF5 written: {}".format(path))
 
     def close(self):
         self.cv2_movie.release()

@@ -368,7 +368,7 @@ class VideoDevice(Device):
                                           CONTROLLER_PORT))
             self.attr_is_recording = False
             #Wait for recorder:
-            self._wait_for_completion(20)
+            self._wait_for_completion(120)
         else:
             print("No controller is running.")
             return
@@ -381,7 +381,7 @@ class VideoDevice(Device):
             CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
                                                      CONTROLLER_PORT))
             #wait for recorder
-            self._wait_for_completion(20)
+            self._wait_for_completion(120)
         else:
             print("No controller is running.")
             return

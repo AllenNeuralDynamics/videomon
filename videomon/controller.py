@@ -13,6 +13,7 @@ import os
 import subprocess
 import datetime
 import time
+import sys
 
 import record
 
@@ -106,7 +107,7 @@ class Controller(object):
                                                 fliplr=bool(fliplr),
                                                 ))
             #wait for recorder to finish
-            self._wait_for_completion(20)
+            self._wait_for_completion(120)
         except Exception as e:
             print("Error starting recorder: %s" % e)
 
@@ -136,7 +137,7 @@ class Controller(object):
             r.stop_record()
         #wait on them to finish
         for r in self.recorders:
-            self._wait_for_completion(20)
+            self._wait_for_completion(120)
         self.sock.sendto("#", ("localhost", 9999))
 
     def run_forever(self):
@@ -266,7 +267,6 @@ if __name__ == '__main__':
     
     ## TODO: CLI
     import signal
-    import sys
 
     con = Controller()
 

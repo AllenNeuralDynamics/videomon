@@ -252,6 +252,7 @@ class RecorderAVT(BaseRecorder):
         self.cam.setProperty("PixelFormat", "Mono8")
         self.cam.setProperty("TriggerSource", "FixedRate")
         self.cam.setProperty("AcquisitionFrameRateAbs", 60)
+        self.cam.setProperty("ExposureTimeAbs", 15000)
 
         super(RecorderAVT, self)._setup_camera()
 
@@ -373,6 +374,7 @@ class RecorderWebcam(BaseRecorder):
             ## TODO: Don't hardcode this
             self.do = DigitalOutput('Dev1', 0)
             self.do.start()
+            self.do.writeBit(0, 0)
         except ImportError as e:
             print("Couldn't import NI toolbox: %s" % e)
             self.do = None
