@@ -17,6 +17,11 @@ import sys
 
 import record
 
+DEFAULT_VIDEO_DIR = "C:/videomon/videos"
+
+if not os.path.isdir(DEFAULT_VIDEO_DIR):
+    os.makedirs(DEFAULT_VIDEO_DIR)
+
 
 class Controller(object):
 
@@ -125,7 +130,7 @@ class Controller(object):
     def start_record(self, path=""):
         if not path:
             dt = datetime.datetime.now()
-            path = os.path.join("C:/AibStim/eyetracking",
+            path = os.path.join(DEFAULT_VIDEO_DIR,
                                 dt.strftime('%y%m%d%H%M%S'))
         for i, r in enumerate(self.recorders):
             new_path = os.path.splitext(path)[0]+"-%i.avi" % i
@@ -203,7 +208,7 @@ class Controller(object):
             r.stop_display()
             r.close()
         print("Controller shutting down...")
-        sys.exit(0)
+        #sys.exit(0)
 
 
 class RecorderProxy(object):
