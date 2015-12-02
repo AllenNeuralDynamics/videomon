@@ -84,7 +84,7 @@ class VideoWriter(object):
                 img = imread(img_path)
                 self.video.add_frame(img)
 
-                if i % 15:
+                if i % (self.fps/10) == 0:
                     cv2.imshow(self.temp_path, img[0])
                     cv2.waitKey(1)
                 os.remove(img_path)
@@ -95,7 +95,7 @@ class VideoWriter(object):
             socket_data = self._check_socket()
             if socket_data is not None:
                 self.stop_index = int(socket_data)
-            if (self.stop_index is not None) & (self.stop_index <= i):
+            if (self.stop_index is not None) & (self.stop_index == i):
                 logging.info("\nStop index received: {}".format(self.stop_index))
                 break
         self.close()
