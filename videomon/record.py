@@ -27,14 +27,26 @@ import os
 import socket
 import subprocess
 import sys
+import logging
+import warnings
+
+warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import cv2
 import numpy as np
-from lib.tifffile import imsave
+from tifffile import imsave
 import h5py
 
 from toolbox.misc.timer import timeit
 import video_writer
+
+#set some nice
+try:
+    import psutil
+    p = psutil.Process(os.getpid())
+    p.set_nice(psutil.HIGH_PRIORITY_CLASS)
+except ImportError:
+    print("Don't have psutil, can't set nice.")
 
 
 class BaseRecorder(object):
@@ -86,6 +98,7 @@ class BaseRecorder(object):
         port = self.port
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
@@ -169,6 +182,8 @@ class BaseRecorder(object):
         if self.output_movie:
             self.stop_movie()
         self.cam.release()
+        self.sock.shutdown(1)
+        self.sock.close()
         sys.exit(0)
 
 
@@ -394,13 +409,13 @@ class RecorderWebcam(BaseRecorder):
             self.do.clear()
 
     def start_movie(self, path):
-        print("PATH:", path)
+        logging.info("Starting movie at {}".format(path))
         if self.display:
             self.stop_display()
         if self.output_movie:
             self.stop_movie()
         temp_path = os.path.splitext(path)[0]
-        print("TEMP PATH:", temp_path)
+        logging.info("TEMP PATH: {}".format(temp_path))
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
@@ -471,8 +486,12 @@ class MovieFileProxy(object):
         self.destination = destination
         self.port = port
         self.fps = fps
-        self.frame = 0
+        self.frame_index = 0
         self.fliplr = fliplr
+        
+        self.stack_size = 10
+        self._current_stack = None
+        self._current_index = 0
 
         self._setup_subprocess()
 
@@ -483,24 +502,43 @@ class MovieFileProxy(object):
                                                        self.port,
                                                        self.fps,
                                                        )
-        print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
+        print(exec_str)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def add_frame(self, frame):
-        img_path = "%s_%i.tif" % (self.temp_path, self.frame)
-        imsave(img_path, frame)
-        self.frame += 1
+        if self._current_stack is None:
+            self._current_stack = np.zeros(shape=([self.stack_size]+list(frame.shape))
+                                           ).astype(frame.dtype)
+        self._current_stack[self._current_index%self.stack_size] = frame
+        self._current_index += 1
+        if self._current_index%self.stack_size == 0:
+            img_path = "%s_%i.tif" % (self.temp_path, self.frame_index)
+            imsave(img_path, self._current_stack)
+            self.frame_index += 1
+            #print("FRAME INDEX: {}".format(self.frame_index))
+        #print(self._current_index)
 
     def close(self, frame_times=[]):
-        self.sock.sendto(str(self.frame), ("localhost", self.port))
+        try:
+            self.sock.sendto(str(self.frame_index), ("localhost", self.port))
+        except socket.error:
+            #sometimes this hands?  TODO: figure out why
+            pass
         self.sp.wait()
+        self.sock.shutdown(1)
+        self.sock.close()
         #add frame intervals
         if frame_times:
             avg_frame_interval = np.mean(np.diff(np.array(frame_times,
                                                           dtype=np.float64)))
             print("%s -> Avg frame rate: %s" % (self.destination,
                                                 1.0/avg_frame_interval))
+            frame_intervals = np.diff(frame_times)
+            drops = np.where(frame_intervals > 1.0 / self.fps * 1.5)
+            drop_intervals = frame_intervals[drops]
+            print("Dropped frames: {}".format(drops))
+            print("Dropped frame intervals: {}".format(drop_intervals))
             name, ext = os.path.splitext(self.destination)
             path = name + ".h5"
             with h5py.File(path, 'a') as f:
@@ -516,6 +554,9 @@ if __name__ == '__main__':
     import argparse
     import signal
     import sys
+
+    logging.basicConfig(level=logging.INFO,
+                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     parser = argparse.ArgumentParser()
     parser.add_argument("camera_id", type=str,

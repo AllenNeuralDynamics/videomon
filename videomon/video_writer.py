@@ -11,13 +11,25 @@ import os
 import socket
 import sys
 import logging
+import traceback
+import warnings
+
+warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import numpy as np
-from lib.tifffile import imread
+from tifffile import imread
 import cv2
 import h5py
 
 from videomon import __version__
+
+#set some nice
+try:
+    import psutil
+    p = psutil.Process(os.getpid())
+    p.set_nice(psutil.HIGH_PRIORITY_CLASS)
+except ImportError:
+    print("Don't have psutil, can't set nice.")
 
 
 class VideoWriter(object):
@@ -44,35 +56,11 @@ class VideoWriter(object):
         else:
             self.destination = destination
 
-        #read the first image to get frame size
-        i0_filename = "%s_0.tif" % self.prefix
-        i0_path = os.path.join(self.folder, i0_filename)
-
-        #in case the first image hasn't been written yet for some reason.
-        while 1:
-            try:
-                i0 = imread(i0_path)
-                break
-            except IOError:
-                pass
-
-        shape = i0.shape
-        if i0.ndim == 2:
-            #greyscale
-            self.frame_size = shape[::-1]
-            self.color = False
-        elif i0.ndim == 3:
-            #color
-            self.frame_size = (shape[1], shape[0])
-            self.color = True
-
         self.video = MovieFile(self.destination,
-                               self.frame_size,
-                               cv2.cv.CV_FOURCC(*"MPEG"),
-                               self.fps,
-                               self.color)
+                               self.fps)
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("0.0.0.0", port))
         self.sock.settimeout(0.0)
 
@@ -88,32 +76,35 @@ class VideoWriter(object):
         self.stop_index = None
         print("Reading frames at: %s" % self.temp_path)
         print("Writing video to %s" % self.destination)
-        print("Video written at {} Hz, {}".format(self.fps, self.frame_size))
+        print("Video written at {} Hz".format(self.fps))
         while True:
             try:
                 img_filename = "%s_%i.tif" % (self.prefix, i)
                 img_path = os.path.join(self.folder, img_filename)
                 img = imread(img_path)
                 self.video.add_frame(img)
-                if self.display:
-                    if i % 10 == 0:
-                        cv2.imshow(self.temp_path, img)
-                        cv2.waitKey(1)
+
+                if i % 15:
+                    cv2.imshow(self.temp_path, img[0])
+                    cv2.waitKey(1)
                 os.remove(img_path)
                 i += 1
-            except:
+            except Exception as e:
+                #traceback.print_exc()
                 time.sleep(0.005)
             socket_data = self._check_socket()
             if socket_data is not None:
                 self.stop_index = int(socket_data)
             if (self.stop_index is not None) & (self.stop_index <= i):
-                print("\nStop index received: {}".format(self.stop_index))
+                logging.info("\nStop index received: {}".format(self.stop_index))
                 break
         self.close()
 
     def close(self):
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
+        self.sock.shutdown(1)
+        self.sock.close()
 
     def _check_socket(self):
         try:
@@ -123,37 +114,23 @@ class VideoWriter(object):
         return data
 
 
-
-
 class MovieFile(object):
     """
-    Movie file object.  Uses OpenCV to write frames.
+    Movie file object.  Uses MovieWiter to write video and can safe it to
+        hdf5 with metadata when finished.
     """
     def __init__(self,
                  path,
-                 size,
-                 fourcc=cv2.cv.CV_FOURCC(*'MPEG'),
                  fps=30.0,
-                 color=False,):
+                 ):
 
         self.path = path
-        self.size = size
-        self.fourcc = fourcc
         self.fps = fps
-        self.color = color
 
-        self.cv2_movie = cv2.VideoWriter(path,
-                                         fourcc,
-                                         fps,
-                                         size,
-                                         color,
-                                         )
-
-        self.frame_times = []
+        self.movie_writer = MovieWriter(self.path, fps=fps)
 
     def add_frame(self, frame):
-        self.cv2_movie.write(frame)
-        self.frame_times.append(time.clock())
+        self.movie_writer.write(frame)
 
     def to_hdf5(self, path=None):
         #attempt to close the movie file
@@ -167,13 +144,16 @@ class MovieFile(object):
         else:
             path = os.path.splitext(self.path)[0]+".h5"
         with h5py.File(path, 'w') as f:
+            shape = self.movie_writer.img_type['cv_shape']
             meta = {
-                'width': self.size[0],
-                'height': self.size[1],
-                'frames': len(self.frame_times),
+                'width': shape[1],
+                'height': shape[0],
+                'frames': self.movie_writer.frames_written,
                 'filename': self.path,
                 'processed_on': "unprocessed",
                 'version': __version__,
+                'fourcc': self.movie_writer.fourcc,
+                'color': self.movie_writer.color,
             }
             meta = np.string_(str(meta))
             f.create_dataset('video_metadata', data=meta)
@@ -185,16 +165,122 @@ class MovieFile(object):
         print("HDF5 written: {}".format(path))
 
     def close(self):
-        self.cv2_movie.release()
+        self.movie_writer.release()
 
     def __del__(self):
         self.close()
+
+class MovieWriter(object):
+    """ Simple wrapper for Videowriter. OpenCV requires very specific matrix
+        shapes for its video writing. """
+    def __init__(self, path, fps=30.0):
+        self.path = path
+        self.fps = fps
+        self.color = None
+        self.fourcc = "XVID"
+
+        self.cv2video = None
+
+        self.img_type = None
+        self._frames_written = 0
+
+    @property
+    def frames_written(self):
+        return self._frames_written
+
+    def write(self, frame):
+        if self.cv2video is None:
+            self._init_video(frame)
+
+        frame = self._format_frame(frame)
+
+        for f in frame:
+            self.cv2video.write(f)
+            self._frames_written += 1
+
+    def release(self):
+        if self.cv2video:
+            self.cv2video.release()
+
+    def __del__(self):
+        self.release()
+
+    def _init_video(self, frame):
+        self.img_type = f_type = self.get_image_type(frame)
+
+        self.cv2video = cv2.VideoWriter(filename=self.path,
+                                        fourcc=cv2.cv.CV_FOURCC(*self.fourcc),
+                                        fps=self.fps,
+                                        frameSize=f_type['cv_shape'],
+                                        isColor=f_type['color'])
+
+    def get_image_type(self, frame):
+        shape = frame.shape
+        dtype = frame.dtype
+        dims = frame.ndim
+
+        if dims == 2:
+            # single greyscale image
+            color = False
+            shape = shape[::-1]
+            no_frames = 1
+        elif dims == 3:
+            if shape[2] == 3:
+                #single color image
+                color = True
+                shape = shape[:2][::-1]
+                no_frames = 1
+            elif shape[2] == 1:
+                #single greyscale image with extra dimension of length 1
+                color = False
+                shape = shape[:2][::-1]
+                no_frames = 1
+            else:
+                #multiple greyscale images
+                color = False
+                shape = shape[1:][::-1]
+                no_frames = shape[0]
+        elif dims == 4:
+            no_frames = shape[0]
+            if shape[3] == 3:
+                #multiple color images
+                color = True
+            elif shape[3] == 1:
+                #multiple greyscale images with extra dim of len 1
+                color = False
+            else:
+                raise ValueError("Image shape {} does not match any valid shape.".format(frame.shape))
+            shape = shape[1:3][::-1]
+        else:
+            raise ValueError("Image shape {} does not match any valid shape.".format(frame.shape))
+
+        return {"cv_shape": shape, "color": color, "total_frames": no_frames,
+                "frame_shape": frame.shape}
+
+    def _format_frame(self, frame):
+        if frame.shape[-1] == 1:
+            # get rid of extra dimension
+            frame = np.squeeze(frame, axis=len(frame.shape)-1)
+        if frame.ndim == 2:
+            frame = frame[np.newaxis,:]
+        elif frame.ndim == 3:
+            if frame.shape[2] == 3:
+                # only one color image in stack
+                frame = frame[np.newaxis,:]
+        return frame
+
+
+
+        
 
 
 if __name__ == '__main__':
 
     import argparse
     import signal
+
+    logging.basicConfig(level=logging.INFO,
+                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     parser = argparse.ArgumentParser()
     parser.add_argument("temp_path", type=str,

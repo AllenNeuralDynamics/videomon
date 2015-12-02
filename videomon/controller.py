@@ -14,6 +14,7 @@ import subprocess
 import datetime
 import time
 import sys
+import logging
 
 import record
 
@@ -74,6 +75,7 @@ class Controller(object):
         port = self.port
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
@@ -156,6 +158,8 @@ class Controller(object):
         """
         Checks for UDP control signals.
 
+        TODO: replace this with ZRO because it is ghetto as fuck
+
         0: Stop recording
         1<path>: Start recording to the specified path.
         2: Start displaying live feed
@@ -208,6 +212,8 @@ class Controller(object):
             r.stop_display()
             r.close()
         print("Controller shutting down...")
+        self.sock.shutdown(1)
+        self.sock.close()
         #sys.exit(0)
 
 
@@ -266,6 +272,8 @@ class RecorderProxy(object):
     def close(self):
         self.sock.sendto("4", ("localhost", self.port))
         self.sp.wait()
+        self.sock.shutdown(1)
+        self.sock.close()
 
 
 if __name__ == '__main__':
@@ -275,12 +283,13 @@ if __name__ == '__main__':
 
     con = Controller()
 
-    #con.add_recorder("0")
-    #con.add_recorder("50-0536873740", "450x450", fliplr=True)
+    con.add_recorder("0")
+    con.add_recorder("50-0536873740", "640x480", fliplr=True)
 
-    #time.sleep(3)
+    time.sleep(3)
 
-    #con.start_display()
+    con.start_display()
+    con.start_record("C:/tmp/test_movie.avi")
 
     def exit(signal, frame):
         con.shutdown()
