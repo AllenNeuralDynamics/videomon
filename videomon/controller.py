@@ -14,6 +14,7 @@ import subprocess
 import datetime
 import time
 import sys
+import logging
 
 import record
 
@@ -74,10 +75,12 @@ class Controller(object):
         port = self.port
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
-    def add_recorder(self, camera_id, size=None, offset=None, fliplr=False):
+    def add_recorder(self, camera_id, size=None, offset=None, fliplr=False,
+                     sync="Dev1/0/0"):
         """
         Adds a recorder to the process.
 
@@ -110,7 +113,7 @@ class Controller(object):
                                                 size=size,
                                                 offset=offset,
                                                 fliplr=bool(fliplr),
-                                                ))
+                                                sync=sync))
             #wait for recorder to finish
             self._wait_for_completion(120)
         except Exception as e:
@@ -155,6 +158,8 @@ class Controller(object):
     def check_udp(self):
         """
         Checks for UDP control signals.
+
+        TODO: replace this with ZRO because it is ghetto as fuck
 
         0: Stop recording
         1<path>: Start recording to the specified path.
@@ -208,6 +213,8 @@ class Controller(object):
             r.stop_display()
             r.close()
         print("Controller shutting down...")
+        self.sock.shutdown(1)
+        self.sock.close()
         #sys.exit(0)
 
 
@@ -222,6 +229,7 @@ class RecorderProxy(object):
                  size=None,
                  offset=None,
                  fliplr=False,
+                 sync="Dev1/0/0",
                  ):
 
         self.cam_id = cam_id
@@ -230,6 +238,7 @@ class RecorderProxy(object):
         self.offset = offset
         self.port = port
         self.fliplr = fliplr
+        self.sync = sync
 
         print("Image flip L-R: %s" % fliplr)
 
@@ -244,6 +253,8 @@ class RecorderProxy(object):
             exec_str += " -s %s" % self.size
         if self.offset:
             exec_str += " -d %s" % self.offset
+        if self.sync:
+            exec_str += " -i %s" % self.sync
         if self.fliplr:
             exec_str += " --r"
 
@@ -266,6 +277,8 @@ class RecorderProxy(object):
     def close(self):
         self.sock.sendto("4", ("localhost", self.port))
         self.sp.wait()
+        self.sock.shutdown(1)
+        self.sock.close()
 
 
 if __name__ == '__main__':
@@ -275,12 +288,13 @@ if __name__ == '__main__':
 
     con = Controller()
 
-    #con.add_recorder("0")
-    #con.add_recorder("50-0536873740", "450x450", fliplr=True)
+    con.add_recorder("0", sync="Dev2/0/0")
+    con.add_recorder("50-0536873740", "640x480", fliplr=True, sync="Dev2/1/0")
 
-    #time.sleep(3)
+    time.sleep(3)
 
-    #con.start_display()
+    con.start_display()
+    con.start_record("C:/tmp/test_movie.avi")
 
     def exit(signal, frame):
         con.shutdown()

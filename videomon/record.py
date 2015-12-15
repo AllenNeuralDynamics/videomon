@@ -27,14 +27,26 @@ import os
 import socket
 import subprocess
 import sys
+import logging
+import warnings
+
+warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import cv2
 import numpy as np
-from lib.tifffile import imsave
+from tifffile import imsave
 import h5py
 
 from toolbox.misc.timer import timeit
 import video_writer
+
+#set some nice
+try:
+    import psutil
+    p = psutil.Process(os.getpid())
+    p.set_nice(psutil.HIGH_PRIORITY_CLASS)
+except ImportError:
+    print("Don't have psutil, can't set nice.")
 
 
 class BaseRecorder(object):
@@ -86,6 +98,7 @@ class BaseRecorder(object):
         port = self.port
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
@@ -141,6 +154,8 @@ class BaseRecorder(object):
         3: Stop displaying live feed
         4: shutdown
 
+        TODO: make this ZRO instead of UDP
+
         """
         try:
             data, addr = self.sock.recvfrom(128)
@@ -169,6 +184,8 @@ class BaseRecorder(object):
         if self.output_movie:
             self.stop_movie()
         self.cam.release()
+        self.sock.shutdown(1)
+        self.sock.close()
         sys.exit(0)
 
 
@@ -209,6 +226,10 @@ class RecorderAVT(BaseRecorder):
                  offset=None,
                  port=10001,
                  fliplr=False,
+                 fps=60.0,
+                 sync_dev="Dev1",
+                 sync_port=0,
+                 sync_line=0,
                  ):
 
         self.index = index
@@ -217,6 +238,11 @@ class RecorderAVT(BaseRecorder):
         self.offset = offset
         self.port = port
         self.fliplr = fliplr
+        self.fps = fps
+
+        self.sync_dev = sync_dev
+        self.sync_port = sync_port
+        self.sync_line = sync_line
 
         super(RecorderAVT, self).__init__(self.port)
 
@@ -236,22 +262,22 @@ class RecorderAVT(BaseRecorder):
                 if sensor_width > self.size[0]:
                     self.cam.setProperty("Width", self.size[0])
                 else:
-                    print("Requested width too large for sensor. Try < %s" % sensor_width)
+                    logging.warning("Requested width too large for sensor. Try < %s" % sensor_width)
             if self.size[1]:
                 sensor_height = self.cam.getProperty("SensorHeight")
                 if sensor_height > self.size[1]:
                     self.cam.setProperty("Height", self.size[1])
                 else:
-                    print("Requested height too large for sensor. Try < %s" % sensor_height)
+                    logging.warning("Requested height too large for sensor. Try < %s" % sensor_height)
         try:
             if self.offset:
                 self.cam.setProperty("OffsetX", self.offset[0])
                 self.cam.setProperty("OffsetY", self.offset[1])
         except Exception as e:
-            print("Couldn't set offsets: %s" % e)
+            logging.warning("Couldn't set offsets: %s" % e)
         self.cam.setProperty("PixelFormat", "Mono8")
         self.cam.setProperty("TriggerSource", "FixedRate")
-        self.cam.setProperty("AcquisitionFrameRateAbs", 60)
+        self.cam.setProperty("AcquisitionFrameRateAbs", self.fps)
         self.cam.setProperty("ExposureTimeAbs", 15000)
 
         super(RecorderAVT, self)._setup_camera()
@@ -260,6 +286,17 @@ class RecorderAVT(BaseRecorder):
         #setup IO?
         self.cam.setProperty("SyncOutSelector", 'SyncOut1')
         self.cam.setProperty("SyncOutSource", "GPO")
+        try:
+            from toolbox.IO.nidaq import DigitalOutput
+            self.do = DigitalOutput(self.sync_dev, self.sync_port)
+            self.do.start()
+            self.do.writeBit(self.sync_line, 0)
+        except ImportError as e:
+            logging.warning("Couldn't import NI toolbox: %s" % e)
+            self.do = None
+        except Exception as e:
+            logging.warning("Couldn't start sync output: %s" % e)
+            self.do = None
 
     def _start_sync(self):
         #set IO for synchronization
@@ -270,7 +307,9 @@ class RecorderAVT(BaseRecorder):
         self.cam.setProperty("SyncOutSource", "GPO")
 
     def _clear_sync(self):
-        pass
+        if self.do:
+            self.do.writeBit(self.sync_line, 0)
+            self.do.clear()
 
     def start_movie(self, path):
         print("PATH:", path)
@@ -283,11 +322,14 @@ class RecorderAVT(BaseRecorder):
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
-                                           fps=60.0,
+                                           fps=self.fps,
                                            )
 
     #@timeit
     def next_frame(self):
+        if self.output_movie and self.do:
+            self.do.writeBit(self.sync_line, 1)
+
         if not self._init:
             self.cam.queueFrame()
             self._init = True
@@ -295,6 +337,9 @@ class RecorderAVT(BaseRecorder):
         self.cam.retrieveFrame(1000)
         self.cam.queueFrame()
         frame = self.cam.frame_to_ndarray()
+
+        if self.output_movie and self.do:
+            self.do.writeBit(self.sync_line, 0)
 
         if frame is not None:
             if self.fliplr:
@@ -342,13 +387,20 @@ class RecorderWebcam(BaseRecorder):
                  index=0,
                  size=None,
                  port=10001,
-                 fliplr=False):
+                 fliplr=False,
+                 sync_dev="Dev1",
+                 sync_port=0,
+                 sync_line=0):
 
         self.index = int(index)
         self.cam_id = str(self.index)
         self.size = size
         self.port = port
         self.fliplr = fliplr
+
+        self.sync_dev = sync_dev
+        self.sync_port = sync_port
+        self.sync_line = sync_line
 
         super(RecorderWebcam, self).__init__(self.port)
 
@@ -361,7 +413,7 @@ class RecorderWebcam(BaseRecorder):
                 self.cam.setProperty("width", self.size[0])
                 self.cam.setProperty("height", self.size[1])
             except Exception as e:
-                print("Failed to set camera size: %s" % e)
+                logging.warning("Failed to set camera size: %s" % e)
 
         ##TODO: Handle offset.
         self.cam.setProperty("exposure", -8)
@@ -371,15 +423,14 @@ class RecorderWebcam(BaseRecorder):
     def _setup_sync(self):
         try:
             from toolbox.IO.nidaq import DigitalOutput
-            ## TODO: Don't hardcode this
-            self.do = DigitalOutput('Dev1', 0)
+            self.do = DigitalOutput(self.sync_dev, self.sync_port)
             self.do.start()
-            self.do.writeBit(0, 0)
+            self.do.writeBit(self.sync_line, 0)
         except ImportError as e:
-            print("Couldn't import NI toolbox: %s" % e)
+            logging.warning("Couldn't import NI toolbox: %s" % e)
             self.do = None
         except Exception as e:
-            print("Couldn't start sync output: %s" % e)
+            logging.warning("Couldn't start sync output: %s" % e)
             self.do = None
 
     def _start_sync(self):
@@ -390,17 +441,17 @@ class RecorderWebcam(BaseRecorder):
 
     def _clear_sync(self):
         if self.do:
-            self.do.writeBit(0, 0)
+            self.do.writeBit(self.sync_line, 0)
             self.do.clear()
 
     def start_movie(self, path):
-        print("PATH:", path)
+        logging.info("Starting movie at {}".format(path))
         if self.display:
             self.stop_display()
         if self.output_movie:
             self.stop_movie()
         temp_path = os.path.splitext(path)[0]
-        print("TEMP PATH:", temp_path)
+        logging.info("TEMP PATH: {}".format(temp_path))
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
@@ -408,13 +459,13 @@ class RecorderWebcam(BaseRecorder):
 
     def next_frame(self):
         if self.output_movie and self.do:
-            self.do.writeBit(0, 1)
+            self.do.writeBit(self.sync_line, 1)
 
         frame = self.cam.retrieveFrame()
         self.cam.queueFrame()
 
         if self.output_movie and self.do:
-            self.do.writeBit(0, 0)
+            self.do.writeBit(self.sync_line, 0)
 
         if frame is not None:
             if self.fliplr:
@@ -471,8 +522,12 @@ class MovieFileProxy(object):
         self.destination = destination
         self.port = port
         self.fps = fps
-        self.frame = 0
+        self.frame_index = 0
         self.fliplr = fliplr
+        
+        self.stack_size = 10
+        self._current_stack = None
+        self._current_index = 0
 
         self._setup_subprocess()
 
@@ -483,24 +538,43 @@ class MovieFileProxy(object):
                                                        self.port,
                                                        self.fps,
                                                        )
-        print(exec_str)
         self.sp = subprocess.Popen(exec_str.split())
+        print(exec_str)
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def add_frame(self, frame):
-        img_path = "%s_%i.tif" % (self.temp_path, self.frame)
-        imsave(img_path, frame)
-        self.frame += 1
+        if self._current_stack is None:
+            self._current_stack = np.zeros(shape=([self.stack_size]+list(frame.shape))
+                                           ).astype(frame.dtype)
+        self._current_stack[self._current_index%self.stack_size] = frame
+        self._current_index += 1
+        if self._current_index%self.stack_size == 0:
+            img_path = "%s_%i.tif" % (self.temp_path, self.frame_index)
+            imsave(img_path, self._current_stack)
+            self.frame_index += 1
+            #print("FRAME INDEX: {}".format(self.frame_index))
+        #print(self._current_index)
 
     def close(self, frame_times=[]):
-        self.sock.sendto(str(self.frame), ("localhost", self.port))
+        try:
+            self.sock.sendto(str(self.frame_index), ("localhost", self.port))
+        except socket.error:
+            #sometimes this hands?  TODO: figure out why
+            pass
         self.sp.wait()
+        self.sock.shutdown(1)
+        self.sock.close()
         #add frame intervals
         if frame_times:
             avg_frame_interval = np.mean(np.diff(np.array(frame_times,
                                                           dtype=np.float64)))
             print("%s -> Avg frame rate: %s" % (self.destination,
                                                 1.0/avg_frame_interval))
+            frame_intervals = np.diff(frame_times)
+            drops = np.where(frame_intervals > 1.0 / self.fps * 1.5)
+            drop_intervals = frame_intervals[drops]
+            print("Dropped frames: {}".format(drops))
+            print("Dropped frame intervals: {}".format(drop_intervals))
             name, ext = os.path.splitext(self.destination)
             path = name + ".h5"
             with h5py.File(path, 'a') as f:
@@ -517,6 +591,9 @@ if __name__ == '__main__':
     import signal
     import sys
 
+    logging.basicConfig(level=logging.INFO,
+                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
     parser = argparse.ArgumentParser()
     parser.add_argument("camera_id", type=str,
                         help="Camera ID")
@@ -532,6 +609,8 @@ if __name__ == '__main__':
                         action="store_true")
     parser.add_argument("-r", "--reverse", help="Flip image LR.",
                         action="store_true")
+    parser.add_argument("-i", "--io", type=str, help="IO config string.",
+                        default="")
 
     args = parser.parse_args()
 
@@ -546,18 +625,30 @@ if __name__ == '__main__':
         offset = (int(x), int(y))
     else:
         offset = None
+    if args.io:
+        dev, port, line = args.io.split("/")
+        port, line = int(port), int(line)
+    else:
+        dev, port, line = "Dev1", 0, 0
+
 
     if args.camera_id.isdigit():
         recorder = RecorderWebcam(index=args.camera_id,
                                   port=args.port,
                                   size=size,
-                                  fliplr=args.reverse)
+                                  fliplr=args.reverse,
+                                  sync_dev=dev,
+                                  sync_port=port,
+                                  sync_line=line,)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,
                                offset=offset,
                                port=args.port,
-                               fliplr=args.reverse)
+                               fliplr=args.reverse,
+                               sync_dev=dev,
+                               sync_port=port,
+                               sync_line=line,)
 
     def exit(signal, frame):
         if recorder.output_movie:
