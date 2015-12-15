@@ -79,7 +79,8 @@ class Controller(object):
         self.sock.bind((ip, port))
         self.sock.settimeout(0.0)
 
-    def add_recorder(self, camera_id, size=None, offset=None, fliplr=False):
+    def add_recorder(self, camera_id, size=None, offset=None, fliplr=False,
+                     sync="Dev1/0/0"):
         """
         Adds a recorder to the process.
 
@@ -112,7 +113,7 @@ class Controller(object):
                                                 size=size,
                                                 offset=offset,
                                                 fliplr=bool(fliplr),
-                                                ))
+                                                sync=sync))
             #wait for recorder to finish
             self._wait_for_completion(120)
         except Exception as e:
@@ -228,6 +229,7 @@ class RecorderProxy(object):
                  size=None,
                  offset=None,
                  fliplr=False,
+                 sync="Dev1/0/0",
                  ):
 
         self.cam_id = cam_id
@@ -236,6 +238,7 @@ class RecorderProxy(object):
         self.offset = offset
         self.port = port
         self.fliplr = fliplr
+        self.sync = sync
 
         print("Image flip L-R: %s" % fliplr)
 
@@ -250,6 +253,8 @@ class RecorderProxy(object):
             exec_str += " -s %s" % self.size
         if self.offset:
             exec_str += " -d %s" % self.offset
+        if self.sync:
+            exec_str += " -i %s" % self.sync
         if self.fliplr:
             exec_str += " --r"
 
@@ -283,8 +288,8 @@ if __name__ == '__main__':
 
     con = Controller()
 
-    con.add_recorder("0")
-    con.add_recorder("50-0536873740", "640x480", fliplr=True)
+    con.add_recorder("0", sync="Dev2/0/0")
+    con.add_recorder("50-0536873740", "640x480", fliplr=True, sync="Dev2/1/0")
 
     time.sleep(3)
 

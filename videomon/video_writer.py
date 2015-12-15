@@ -35,6 +35,15 @@ except ImportError:
 class VideoWriter(object):
     """
     Writes a sequence of images to a video.
+
+    args:
+        temp_path (str): temporary path where frames are stored.
+        destination (str): output movie path
+        start_index (int): frame to start video writing
+        port (int): IPC port for socket communication
+        display (bool): show the frames as they are written
+        fps (float): output video playback fps
+
     """
     def __init__(self, temp_path, destination="", start_index=0,
                  port=10001, display=True, fps=30.0):
@@ -96,17 +105,21 @@ class VideoWriter(object):
             if socket_data is not None:
                 self.stop_index = int(socket_data)
             if (self.stop_index is not None) & (self.stop_index == i):
-                logging.info("\nStop index received: {}".format(self.stop_index))
+                print("\nStop index received: {}".format(self.stop_index))
                 break
         self.close()
 
     def close(self):
+        logging.info("Closing video writer @ {}".format(self.temp_path))
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
         self.sock.shutdown(1)
         self.sock.close()
 
     def _check_socket(self):
+        """
+        TODO: make this ZRO instead of udp
+        """
         try:
             data, addr = self.sock.recvfrom(128)
         except socket.error as e:
@@ -162,7 +175,7 @@ class MovieFile(object):
                 binary_data = movie_file.read()
                 vbuffer = np.string_(binary_data)
                 f.create_dataset("movie", data=vbuffer)
-        print("HDF5 written: {}".format(path))
+        logging.info("HDF5 written: {}".format(path))
 
     def close(self):
         self.movie_writer.release()
@@ -171,8 +184,15 @@ class MovieFile(object):
         self.close()
 
 class MovieWriter(object):
-    """ Simple wrapper for Videowriter. OpenCV requires very specific matrix
-        shapes for its video writing. """
+    """ Simple wrapper for cv2.VideoWriter. OpenCV requires very specific matrix
+        shapes for its video writing. This class abstracts away the details of
+        ensuring that each frame is shaped appropriately for cv2.VideoWriter.
+
+    args:
+        path (str): video path
+        fps (float): video playback frames per second
+
+    """
     def __init__(self, path, fps=30.0):
         self.path = path
         self.fps = fps
@@ -189,6 +209,12 @@ class MovieWriter(object):
         return self._frames_written
 
     def write(self, frame):
+        """
+        Writes a frame to the video.
+
+        args:
+            frame (numpy.ndarray): an image or image stack.
+        """
         if self.cv2video is None:
             self._init_video(frame)
 
@@ -199,6 +225,9 @@ class MovieWriter(object):
             self._frames_written += 1
 
     def release(self):
+        """
+        Closes the video file.
+        """
         if self.cv2video:
             self.cv2video.release()
 
@@ -206,6 +235,14 @@ class MovieWriter(object):
         self.release()
 
     def _init_video(self, frame):
+        """
+        Gets the format of the input images and create cv2.VideoWriter object
+            appropriately.
+
+        args:
+            frame (numpy.ndarray): an example frame
+
+        """
         self.img_type = f_type = self.get_image_type(frame)
 
         self.cv2video = cv2.VideoWriter(filename=self.path,
@@ -215,6 +252,9 @@ class MovieWriter(object):
                                         isColor=f_type['color'])
 
     def get_image_type(self, frame):
+        """
+        Returns relevant image format details for a frame.
+        """
         shape = frame.shape
         dtype = frame.dtype
         dims = frame.ndim
@@ -258,12 +298,17 @@ class MovieWriter(object):
                 "frame_shape": frame.shape}
 
     def _format_frame(self, frame):
+        """
+        Reshapes a frame to make it fit into a movie.
+        """
         if frame.shape[-1] == 1:
             # get rid of extra dimension
             frame = np.squeeze(frame, axis=len(frame.shape)-1)
         if frame.ndim == 2:
+            # add index dimension
             frame = frame[np.newaxis,:]
         elif frame.ndim == 3:
+            # add index dimension to singleton color images
             if frame.shape[2] == 3:
                 # only one color image in stack
                 frame = frame[np.newaxis,:]
