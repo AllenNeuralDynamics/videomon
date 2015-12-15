@@ -4,7 +4,9 @@ Created on Fri Oct 09 15:54:07 2015
 
 @author: svc_flex4
 """
-
+import logging
+import os
+from shutil import copyfile
 from zro import RemoteObject
 from videomon.controller import Controller
 
@@ -14,6 +16,9 @@ class VideoDevice(RemoteObject):
         
         self._controller = Controller()
         self.update_interval = 500
+
+    def init(self):
+        self.delete_on_copy = True
         
     def add_camera(self, camera_id, size=None, offset=None, fliplr=False):
         self._controller.add_recorder(camera_id, size, offset, fliplr)
@@ -41,8 +46,23 @@ class VideoDevice(RemoteObject):
         
     def _onupdate(self):
         self._controller.check_udp()
+
+    def copy_arbitrary_file(self, source, destination):
+        """
+        Copy an arbitrary file to a specified path.
+
+        """
+        logging.info('Copying dataset:\n %s -> %s' % (source, destination))
+        copyfile(source, destination)
+        logging.info("... Finished!")
+        if self.delete_on_copy:
+            os.remove(source)
+            logging.info("*** Local copy removed ***")
         
 if __name__ == "__main__":
+
+    logging.basicConfig(level=logging.INFO,
+                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     vd = VideoDevice(5000)
     vd.run_forever()
         
