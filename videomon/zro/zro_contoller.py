@@ -21,7 +21,7 @@ class VideoDevice(RemoteObject):
         self.delete_on_copy = True
         
     def add_camera(self, camera_id, size=None, offset=None, fliplr=False):
-        self._controller.add_recorder(camera_id, size, offset, fliplr)
+        self._controller.add_recorder(camera_id, size, offset, bool(fliplr))
         
     def start_display(self):
         self._controller.start_display()
@@ -46,6 +46,15 @@ class VideoDevice(RemoteObject):
         
     def _onupdate(self):
         self._controller.check_udp()
+
+    def load_config(self):
+        recorder_list = []
+        with open(config_path, "r") as f:
+            recorder_list = f.readlines()
+        logging.info("Config loaded: {}".format(recorder_list))
+        for r in recorder_list:
+            r_params = r.split(" ")
+            self.add_camera(*r_params)
 
     def copy_arbitrary_file(self, source, destination):
         """
