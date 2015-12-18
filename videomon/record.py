@@ -29,6 +29,7 @@ import subprocess
 import sys
 import logging
 import warnings
+import json
 
 warnings.simplefilter("ignore")  #suppress tifffile warnings
 
@@ -47,6 +48,12 @@ try:
     p.set_nice(psutil.HIGH_PRIORITY_CLASS)
 except ImportError:
     print("Don't have psutil, can't set nice.")
+
+DEFAULT_CONFIG_DIR = "C:/videomon/config"
+for folder in [DEFAULT_CONFIG_DIR]:
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+
 
 
 class BaseRecorder(object):
@@ -219,6 +226,19 @@ class RecorderAVT(BaseRecorder):
 
     """
 
+    DEFAULT_CONFIG = {
+        "PixelFormat": "Mono8",
+        "AcquisitionFrameRateAbs": 60.0,
+        "ExposureTimeAbs": 15000,
+        "ExposureAuto": "Off",
+        "ExposureMode": "Timed",
+        "Width": 640,
+        "Height": 480,
+        "OffsetX": 0,
+        "OffsetY": 0,
+        "Gain": 0.0,
+    }
+
     def __init__(self,
                  index=0,
                  cam_id="",
@@ -256,29 +276,12 @@ class RecorderAVT(BaseRecorder):
         else:
             self.cam = Camera(self.index, verbose=True)
 
-        if self.size:
-            if self.size[0]:
-                sensor_width = self.cam.getProperty("SensorWidth")
-                if sensor_width > self.size[0]:
-                    self.cam.setProperty("Width", self.size[0])
-                else:
-                    logging.warning("Requested width too large for sensor. Try < %s" % sensor_width)
-            if self.size[1]:
-                sensor_height = self.cam.getProperty("SensorHeight")
-                if sensor_height > self.size[1]:
-                    self.cam.setProperty("Height", self.size[1])
-                else:
-                    logging.warning("Requested height too large for sensor. Try < %s" % sensor_height)
-        try:
-            if self.offset:
-                self.cam.setProperty("OffsetX", self.offset[0])
-                self.cam.setProperty("OffsetY", self.offset[1])
-        except Exception as e:
-            logging.warning("Couldn't set offsets: %s" % e)
-        self.cam.setProperty("PixelFormat", "Mono8")
-        self.cam.setProperty("TriggerSource", "FixedRate")
-        self.cam.setProperty("AcquisitionFrameRateAbs", self.fps)
-        self.cam.setProperty("ExposureTimeAbs", 15000)
+        profile = self._get_camera_profile(self.cam_id)
+        if not profile:
+            profile = self.DEFAULT_CONFIG
+        logging.info("Camera profile: {}".format(profile))
+        for k, v in profile.iteritems():
+            self.cam.setProperty(k, v)
 
         super(RecorderAVT, self)._setup_camera()
 
@@ -297,6 +300,24 @@ class RecorderAVT(BaseRecorder):
         except Exception as e:
             logging.warning("Couldn't start sync output: %s" % e)
             self.do = None
+
+    def _get_camera_profile(self, cam_id):
+        """
+        Gets a camera profile if one exists.
+        """
+        if cam_id:
+            config_path = os.path.join(DEFAULT_CONFIG_DIR, cam_id)
+            if os.path.isfile(config_path):
+                try:
+                    with open(config_path, 'r') as f:
+                        return json.load(f)
+                except Exception as e:
+                    logging.warning("Couldn't load camera profile file: {}".format(e))
+            else:
+                # it it doesn't exist lets make one with default settings
+                with open(config_path, 'w') as f:
+                    json.dump(self.DEFAULT_CONFIG, f, sort_keys=True, indent=4,
+                        separators=(",", ": "))
 
     def _start_sync(self):
         #set IO for synchronization

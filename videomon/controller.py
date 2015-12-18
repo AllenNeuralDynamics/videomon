@@ -20,8 +20,9 @@ import record
 
 DEFAULT_VIDEO_DIR = "C:/videomon/videos"
 
-if not os.path.isdir(DEFAULT_VIDEO_DIR):
-    os.makedirs(DEFAULT_VIDEO_DIR)
+for folder in [DEFAULT_VIDEO_DIR]:
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
 
 
 class Controller(object):
@@ -294,7 +295,7 @@ if __name__ == '__main__':
     time.sleep(3)
 
     con.start_display()
-    con.start_record("C:/tmp/test_movie.avi")
+    #con.start_record("C:/tmp/test_movie.avi")
 
     def exit(signal, frame):
         con.shutdown()

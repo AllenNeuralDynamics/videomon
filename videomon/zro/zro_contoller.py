@@ -2,7 +2,10 @@
 """
 Created on Fri Oct 09 15:54:07 2015
 
-@author: svc_flex4
+@author: derricw
+
+ZRO Video monitoring control device.
+
 """
 import logging
 import os
