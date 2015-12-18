@@ -167,6 +167,7 @@ class MovieFile(object):
                 'version': __version__,
                 'fourcc': self.movie_writer.fourcc,
                 'color': self.movie_writer.color,
+                'git_commit': getGitCommit("videomon"),
             }
             meta = np.string_(str(meta))
             f.create_dataset('video_metadata', data=meta)
@@ -315,7 +316,28 @@ class MovieWriter(object):
         return frame
 
 
-
+def getGitCommit(package):
+    """ Gets git commit for specified package if available. """
+    cwd = os.getcwd()
+    import subprocess
+    if isinstance(package, str):
+        import importlib
+        try:
+            i = importlib.import_module(package)
+        except ImportError:
+            return None
+        folder = os.path.dirname(i.__file__)
+    else:
+        folder = os.path.dirname(package.__file__)
+    os.chdir(folder)
+    try:
+        short_hash = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"])
+    except subprocess.CalledProcessError:
+        os.chdir(cwd)
+        return None
+    short_hash = short_hash.strip("\n")
+    os.chdir(cwd)
+    return short_hash
         
 
 
