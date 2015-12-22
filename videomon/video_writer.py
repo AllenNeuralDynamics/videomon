@@ -83,9 +83,9 @@ class VideoWriter(object):
     def run(self):
         i = self.start_index
         self.stop_index = None
-        print("Reading frames at: %s" % self.temp_path)
-        print("Writing video to %s" % self.destination)
-        print("Video written at {} Hz".format(self.fps))
+        logging.info("Reading frames at: %s" % self.temp_path)
+        logging.info("Writing video to %s" % self.destination)
+        logging.info("Video written at {} Hz".format(self.fps))
         while True:
             try:
                 img_filename = "%s_%i.tif" % (self.prefix, i)
@@ -105,7 +105,7 @@ class VideoWriter(object):
             if socket_data is not None:
                 self.stop_index = int(socket_data)
             if (self.stop_index is not None) & (self.stop_index == i):
-                print("\nStop index received: {}".format(self.stop_index))
+                logging.info("\nStop index received: {}".format(self.stop_index))
                 break
         self.close()
 
@@ -150,7 +150,7 @@ class MovieFile(object):
         try:
             self.close()
         except Exception as e:
-            print("Failed to close avi file.  Is it already closed? %s" % e)
+            logging.warning("Failed to close avi file.  Is it already closed? %s" % e)
         #save to HDF5
         if path:
             path = path

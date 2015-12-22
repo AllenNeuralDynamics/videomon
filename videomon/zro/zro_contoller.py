@@ -15,16 +15,24 @@ from videomon.controller import Controller
 
 class VideoDevice(RemoteObject):
     def __init__(self, rep_port=5000):
+        self._controller = None
         super(VideoDevice, self).__init__(rep_port=rep_port)
-        
-        self._controller = Controller()
-        self.update_interval = 500
 
     def init(self):
+        self.start_controller()
+        self.update_interval = 500
         self.delete_on_copy = True
+
+    def start_controller(self):
+        if self._controller:
+            self.shutdown()
+        self._controller = Controller()
+        logging.info("Controller started.")
         
-    def add_camera(self, camera_id, size=None, offset=None, fliplr=False):
-        self._controller.add_recorder(camera_id, size, offset, bool(fliplr))
+    def add_camera(self, camera_id, size=None, offset=None, fliplr=False,
+                   device="Dev1/0/0"):
+        self._controller.add_recorder(camera_id, size, offset, bool(fliplr),
+                                      device)
         
     def start_display(self):
         self._controller.start_display()
@@ -39,18 +47,27 @@ class VideoDevice(RemoteObject):
         self._controller.stop_record()
         
     def shutdown(self):
-        self._controller.shutdown()
-        
-    def _onclose(self):
+        """
+        Shuts down the controller completely.
+        """
+        self.update_interval = 0
         try:
-            self.shutdown()
+            self._controller.shutdown()
         except SystemExit:
             pass
-        
-    def _onupdate(self):
-        self._controller.check_udp()
+        self._controller = None
+        logging.info("Controller stopped.")
 
-    def load_config(self):
+    def _onclose(self):
+        self.shutdown()
+
+    def _onupdate(self):
+        self._controller.check_udp()  #is this even necessary?
+
+    def load_config(self, config_path):
+        """
+        Loads a config file.
+        """
         recorder_list = []
         with open(config_path, "r") as f:
             recorder_list = f.readlines()

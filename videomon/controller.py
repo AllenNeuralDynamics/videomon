@@ -118,7 +118,7 @@ class Controller(object):
             #wait for recorder to finish
             self._wait_for_completion(120)
         except Exception as e:
-            print("Error starting recorder: %s" % e)
+            logging.error("Error starting recorder: %s" % e)
 
     def remove_recorder(self, camera_id):
         pass
@@ -188,10 +188,10 @@ class Controller(object):
                 recorder_str = data[1:]
                 recorder_list = recorder_str.split(" ")
                 self.add_recorder(*recorder_list)
-                #send response to tando device if it is listening
+                #send response to tango device if it is listening
                 self.sock.sendto("#", ('localhost', 9999))
             else:
-                print("Command not understood: %s" % data)
+                logging.error("Command not understood: %s" % data)
         except socket.error:
             pass  # don't care about non-blocking socket errors
         return None
@@ -201,28 +201,31 @@ class Controller(object):
             try:
                 data, addr = self.sock.recvfrom(128)
                 if data[0] == "#":
-                    print("controller -> work complete!")
+                    logging.info("controller -> work complete!")
                     return
                 else:
                     raise socket.error("no response...")
             except socket.error:
                 time.sleep(1)
-        print("controller -> work timed out!")  #fix: should be raise?
+        logging.error("controller -> work timed out!")  #fix: should be raise?
 
     def shutdown(self):
         for r in self.recorders:
             r.stop_display()
             r.close()
-        print("Controller shutting down...")
+        logging.info("Controller shutting down...")
         self.sock.shutdown(1)
         self.sock.close()
-        #sys.exit(0)
+        sys.exit(0)
 
 
 class RecorderProxy(object):
     """
     Fake recorder.  Just sets up a recording subprocess and controls it with
         UDP.
+
+    TODO: replace UDP with something not stupid.
+
     """
     def __init__(self,
                  cam_id,
@@ -241,7 +244,7 @@ class RecorderProxy(object):
         self.fliplr = fliplr
         self.sync = sync
 
-        print("Image flip L-R: %s" % fliplr)
+        logging.info("Image flip L-R: %s" % fliplr)
 
         self._setup_subprocess()
 
@@ -259,7 +262,7 @@ class RecorderProxy(object):
         if self.fliplr:
             exec_str += " --r"
 
-        print(exec_str)
+        logging.info("Starting subprocess: {}".format(exec_str))
         self.sp = subprocess.Popen(exec_str.split())
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -289,8 +292,8 @@ if __name__ == '__main__':
 
     con = Controller()
 
-    con.add_recorder("0", sync="Dev2/0/0")
-    con.add_recorder("50-0536873740", "640x480", fliplr=True, sync="Dev2/1/0")
+    #con.add_recorder("0", sync="Dev2/0/0")
+    #con.add_recorder("50-0536873740", "640x480", fliplr=True, sync="Dev2/1/0")
 
     time.sleep(3)
 
