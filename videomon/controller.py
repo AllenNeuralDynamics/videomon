@@ -297,7 +297,7 @@ if __name__ == '__main__':
 
     time.sleep(3)
 
-    con.start_display()
+    #con.start_display()
     #con.start_record("C:/tmp/test_movie.avi")
 
     def exit(signal, frame):
