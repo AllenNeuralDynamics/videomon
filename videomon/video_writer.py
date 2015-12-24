@@ -73,12 +73,12 @@ class VideoWriter(object):
         self.sock.bind(("0.0.0.0", port))
         self.sock.settimeout(0.0)
 
+        self.to_delete = []
+
         if self.display:
+            index = int(self.temp_path[-1])
             cv2.namedWindow(self.temp_path)
-            if self.fps == 30.0:
-                cv2.moveWindow(self.temp_path, 0, 0)
-            else:
-                cv2.moveWindow(self.temp_path, 700, 0)
+            cv2.moveWindow(self.temp_path, index*640, 0)
 
     def run(self):
         i = self.start_index
@@ -93,12 +93,20 @@ class VideoWriter(object):
                 img = imread(img_path)
                 self.video.add_frame(img)
 
-                if i % (self.fps/10) == 0:
-                    cv2.imshow(self.temp_path, img[0])
+                if i % 2 == 0:
+                    try:
+                        cv2.imshow(self.temp_path, img[0])
+                    except Exception as e:
+                        logging.warning("Couldn't display img: {}".format(e))
                     cv2.waitKey(1)
-                os.remove(img_path)
+                self.to_delete.append(img_path)
+
+                if i % 10 == 0:
+                    self.cleanup_old_frames()
+                
                 i += 1
             except Exception as e:
+                #UNCOMMENT THIS IF WHILE LOOP FAILS TO WRITE MOVIES
                 #traceback.print_exc()
                 time.sleep(0.005)
             socket_data = self._check_socket()
@@ -109,12 +117,25 @@ class VideoWriter(object):
                 break
         self.close()
 
+    def cleanup_old_frames(self, finish=False):
+        """
+        Attempts to clean up old frames.
+        """
+        try:
+            for tif in self.to_delete:
+                os.remove(tif)
+                self.to_delete.remove(tif)
+        except WindowsError as e:
+            pass
+
     def close(self):
         logging.info("Closing video writer @ {}".format(self.temp_path))
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
+        #self.cleanup_old_frames(finish=True)
         self.sock.shutdown(1)
         self.sock.close()
+        sys.exit(0)
 
     def _check_socket(self):
         """

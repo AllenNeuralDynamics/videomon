@@ -19,8 +19,8 @@ import logging
 import record
 
 DEFAULT_VIDEO_DIR = "C:/videomon/videos"
-
-for folder in [DEFAULT_VIDEO_DIR]:
+TEMP_IMG_FOLDER = "C:/videomon/temp"  #duplicated in record.py FIX
+for folder in [DEFAULT_VIDEO_DIR, TEMP_IMG_FOLDER]:
     if not os.path.isdir(folder):
         os.makedirs(folder)
 
@@ -209,10 +209,19 @@ class Controller(object):
                 time.sleep(1)
         logging.error("controller -> work timed out!")  #fix: should be raise?
 
+    def clear_temp_img_folder(self):
+        try:
+            for img in os.listdir(TEMP_IMG_FOLDER):
+                path = os.path.join(TEMP_IMG_FOLDER, img)
+                os.remove(path)
+        except WindowsError:
+            logging.warning("Couldn't delete some temp image.  Clear folder manually.")
+
     def shutdown(self):
         for r in self.recorders:
             r.stop_display()
             r.close()
+        self.clear_temp_img_folder()
         logging.info("Controller shutting down...")
         self.sock.shutdown(1)
         self.sock.close()
@@ -289,6 +298,8 @@ if __name__ == '__main__':
     
     ## TODO: CLI
     import signal
+    logging.basicConfig(level=logging.INFO,
+                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     con = Controller()
 

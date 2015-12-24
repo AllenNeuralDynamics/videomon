@@ -50,6 +50,7 @@ except ImportError:
     print("Don't have psutil, can't set nice.")
 
 DEFAULT_CONFIG_DIR = "C:/videomon/config"
+TEMP_IMG_FOLDER = "C:/videomon/temp"
 for folder in [DEFAULT_CONFIG_DIR]:
     if not os.path.isdir(folder):
         os.makedirs(folder)
@@ -237,6 +238,7 @@ class RecorderAVT(BaseRecorder):
         "OffsetX": 0,
         "OffsetY": 0,
         "Gain": 0.0,
+        "TriggerSource": "FixedRate",
     }
 
     def __init__(self,
@@ -282,6 +284,8 @@ class RecorderAVT(BaseRecorder):
         logging.info("Camera profile: {}".format(profile))
         for k, v in profile.iteritems():
             self.cam.setProperty(k, v)
+
+        self.fps = self.cam.getProperty("AcquisitionFrameRateAbs")
 
         super(RecorderAVT, self)._setup_camera()
 
@@ -338,7 +342,9 @@ class RecorderAVT(BaseRecorder):
             self.stop_display()
         if self.output_movie:
             self.stop_movie()
-        temp_path = os.path.splitext(path)[0]
+        filename = os.path.basename(path)
+        temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
+        temp_path = os.path.splitext(temp_path)[0]
         print("TEMP PATH:", temp_path)
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
@@ -471,7 +477,9 @@ class RecorderWebcam(BaseRecorder):
             self.stop_display()
         if self.output_movie:
             self.stop_movie()
-        temp_path = os.path.splitext(path)[0]
+        filename = os.path.basename(path)
+        temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
+        temp_path = os.path.splitext(temp_path)[0]
         logging.info("TEMP PATH: {}".format(temp_path))
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
@@ -580,7 +588,7 @@ class MovieFileProxy(object):
         try:
             self.sock.sendto(str(self.frame_index), ("localhost", self.port))
         except socket.error:
-            #sometimes this hands?  TODO: figure out why
+            #sometimes this hangs?  TODO: figure out why
             pass
         self.sp.wait()
         self.sock.shutdown(1)
