@@ -193,10 +193,6 @@ class MovieFile(object):
             meta = np.string_(str(meta))
             f.create_dataset('video_metadata', data=meta)
 
-            with open(self.path, 'rb') as movie_file:
-                binary_data = movie_file.read()
-                vbuffer = np.string_(binary_data)
-                f.create_dataset("movie", data=vbuffer)
         logging.info("HDF5 written: {}".format(path))
 
     def close(self):
