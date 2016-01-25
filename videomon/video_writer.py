@@ -17,7 +17,7 @@ import warnings
 warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import numpy as np
-from tifffile import imread
+from lib.tifffile import imread
 import cv2
 import h5py
 
@@ -28,7 +28,7 @@ try:
     import psutil
     p = psutil.Process(os.getpid())
     p.set_nice(psutil.HIGH_PRIORITY_CLASS)
-except ImportError:
+except (AttributeError, ImportError):
     print("Don't have psutil, can't set nice.")
 
 

@@ -35,7 +35,7 @@ warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import cv2
 import numpy as np
-from tifffile import imsave
+from lib.tifffile import imsave
 import h5py
 
 from toolbox.misc.timer import timeit
@@ -46,7 +46,7 @@ try:
     import psutil
     p = psutil.Process(os.getpid())
     p.set_nice(psutil.HIGH_PRIORITY_CLASS)
-except ImportError:
+except (AttributeError, ImportError):
     print("Don't have psutil, can't set nice.")
 
 DEFAULT_CONFIG_DIR = "C:/videomon/config"

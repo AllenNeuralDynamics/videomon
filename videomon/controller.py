@@ -18,6 +18,7 @@ import logging
 
 import record
 
+## TODO: Linux support
 DEFAULT_VIDEO_DIR = "C:/videomon/videos"
 TEMP_IMG_FOLDER = "C:/videomon/temp"  #duplicated in record.py FIX
 for folder in [DEFAULT_VIDEO_DIR, TEMP_IMG_FOLDER]:
@@ -151,10 +152,14 @@ class Controller(object):
 
     def run_forever(self):
         self.sock.sendto("#", ('localhost', 9999))  # send ready signal if tango device is listening
-        while 1:
-            stop = self.check_udp()  # from tango device
-            if stop:
-                self.shutdown()
+        try:
+            while 1:
+                stop = self.check_udp()  # from tango device
+                if stop:
+                    self.shutdown()
+                time.sleep(0.001)
+        except KeyboardInterrupt:
+            self.shutdown()
 
     def check_udp(self):
         """
