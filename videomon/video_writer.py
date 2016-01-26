@@ -90,8 +90,23 @@ class VideoWriter(object):
             try:
                 img_filename = "%s_%i.tif" % (self.prefix, i)
                 img_path = os.path.join(self.folder, img_filename)
-                img = imread(img_path)
-                self.video.add_frame(img)
+                try:
+                    img = imread(img_path)
+                    read_success = True
+                except Exception as e:
+                    read_success = False
+                    #logging.warning("Failed to read frame {} because of {}.  Will try again.".format(i, e))
+
+                if read_success:
+                    try:
+                        self.video.add_frame(img)
+                        write_success = True
+                        self.to_delete.append(img_path)
+                    except Exception as e:
+                        write_success = False
+                        logging.warning("Failed to add frame {} to movie because of {}.  Will try again.".format(i, e))
+                else:
+                    write_success = False
 
                 if i % 2 == 0:
                     try:
@@ -99,12 +114,12 @@ class VideoWriter(object):
                     except Exception as e:
                         logging.warning("Couldn't display img: {}".format(e))
                     cv2.waitKey(1)
-                self.to_delete.append(img_path)
 
                 if i % 10 == 0:
                     self.cleanup_old_frames()
                 
-                i += 1
+                if write_success:
+                    i += 1
             except Exception as e:
                 #UNCOMMENT THIS IF WHILE LOOP FAILS TO WRITE MOVIES
                 #traceback.print_exc()
