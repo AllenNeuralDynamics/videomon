@@ -81,6 +81,12 @@ class VideoWriter(object):
             cv2.moveWindow(self.temp_path, index*640, 0)
 
     def run(self):
+        """
+        Collects frames into a movie.
+
+        ##TODO: Clean this up.  It has gotten to long and ridiculous.
+
+        """
         i = self.start_index
         self.stop_index = None
         logging.info("Reading frames at: %s" % self.temp_path)
@@ -90,12 +96,29 @@ class VideoWriter(object):
             try:
                 img_filename = "%s_%i.tif" % (self.prefix, i)
                 img_path = os.path.join(self.folder, img_filename)
-                try:
-                    img = imread(img_path)
-                    read_success = True
-                except Exception as e:
-                    read_success = False
-                    #logging.warning("Failed to read frame {} because of {}.  Will try again.".format(i, e))
+
+                write_success = False
+                read_success = False
+
+                if os.path.isfile(img_path):
+                    time.sleep(0.01)  # sometimes multipage tif writing has issues if you try to read it too quickly
+
+                    try:
+                        img = imread(img_path)
+                        read_success = True
+                    except Exception as e:
+                        read_success = False
+                        #logging.warning("Failed to read frame {} because of {}.  Will try again.".format(i, e))
+
+                if i % 2 == 0:
+                    try:
+                        cv2.imshow(self.temp_path, img[-1])
+                    except Exception as e:
+                        logging.warning("Couldn't display img: {}".format(e))
+                    cv2.waitKey(1)
+
+                if i % 10 == 0:
+                    self.cleanup_old_frames()
 
                 if read_success:
                     try:
@@ -108,27 +131,17 @@ class VideoWriter(object):
                 else:
                     write_success = False
 
-                if i % 2 == 0:
-                    try:
-                        cv2.imshow(self.temp_path, img[0])
-                    except Exception as e:
-                        logging.warning("Couldn't display img: {}".format(e))
-                    cv2.waitKey(1)
-
-                if i % 10 == 0:
-                    self.cleanup_old_frames()
-                
                 if write_success:
                     i += 1
             except Exception as e:
                 #UNCOMMENT THIS IF WHILE LOOP FAILS TO WRITE MOVIES
-                #traceback.print_exc()
+                traceback.print_exc()
                 time.sleep(0.005)
             socket_data = self._check_socket()
             if socket_data is not None:
                 self.stop_index = int(socket_data)
+                logging.info("Stop index received: {}".format(self.stop_index))
             if (self.stop_index is not None) & (self.stop_index == i):
-                logging.info("\nStop index received: {}".format(self.stop_index))
                 break
         self.close()
 
@@ -263,6 +276,12 @@ class MovieWriter(object):
         """
         if self.cv2video:
             self.cv2video.release()
+
+            # get the total frames in the video
+            vid = cv2.VideoCapture(self.path)
+            total_frames = vid.get(cv2.cv.CV_CAP_PROP_FRAME_COUNT)
+            vid.release()
+            logging.info("TOTAL FRAMES IN VIDEO FILE: {}".format(total_frames))
 
     def __del__(self):
         self.release()

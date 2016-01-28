@@ -64,6 +64,8 @@ class Controller(object):
             for cam_id in camera_ids:
                 self.add_recorder(cam_id)
 
+        self.clear_temp_img_folder()
+
     def setup_socket(self):
         """
         Set up a communication socket so I can receive external commands.
