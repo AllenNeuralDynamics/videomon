@@ -568,10 +568,13 @@ class MovieFileProxy(object):
                                                        self.fps,
                                                        )
         self.sp = subprocess.Popen(exec_str.split())
-        print(exec_str)
+        logging.info("Starting subprocess: {}".format(exec_str))
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def add_frame(self, frame):
+        """
+        Adds a frame to the "movie".  The frames are written in stacks of `stack_size`
+        """
         if self._current_stack is None:
             self._current_stack = np.zeros(shape=([self.stack_size]+list(frame.shape))
                                            ).astype(frame.dtype)
@@ -584,7 +587,23 @@ class MovieFileProxy(object):
             #print("FRAME INDEX: {}".format(self.frame_index))
         #print(self._current_index)
 
+    def _flush_frames(self):
+        """
+        Saves any remaining partial stacks.
+        """
+        stack_index = self._current_index % self.stack_size
+        if stack_index != 0:
+            partial_stack = self._current_stack[:stack_index]
+            img_path = "%s_%i.tif" % (self.temp_path, self.frame_index)
+            imsave(img_path, partial_stack)
+            self.frame_index += 1
+            logging.debug("Partial stack saved @ {}".format(img_path))
+
     def close(self, frame_times=[]):
+        try:
+            self._flush_frames()
+        except Exception as e:
+            logging.warning("Failed to flush frames. Check video frame count. {}".format(e))
         try:
             self.sock.sendto(str(self.frame_index), ("localhost", self.port))
         except socket.error:
@@ -597,13 +616,14 @@ class MovieFileProxy(object):
         if frame_times:
             avg_frame_interval = np.mean(np.diff(np.array(frame_times,
                                                           dtype=np.float64)))
-            print("%s -> Avg frame rate: %s" % (self.destination,
+            logging.debug("%s -> Avg frame rate: %s" % (self.destination,
                                                 1.0/avg_frame_interval))
             frame_intervals = np.diff(frame_times)
             drops = np.where(frame_intervals > 1.0 / self.fps * 1.5)
             drop_intervals = frame_intervals[drops]
-            print("Dropped frames: {}".format(drops))
-            print("Dropped frame intervals: {}".format(drop_intervals))
+            logging.debug("Total frames acquired by camera: {}".format(len(frame_intervals)+1))
+            logging.debug("Dropped frames: {}".format(drops))
+            logging.debug("Dropped frame intervals: {}".format(drop_intervals))
             name, ext = os.path.splitext(self.destination)
             path = name + ".h5"
             with h5py.File(path, 'a') as f:
@@ -620,7 +640,7 @@ if __name__ == '__main__':
     import signal
     import sys
 
-    logging.basicConfig(level=logging.INFO,
+    logging.basicConfig(level=logging.DEBUG,
                 format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     parser = argparse.ArgumentParser()

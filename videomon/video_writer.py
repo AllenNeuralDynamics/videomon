@@ -276,12 +276,13 @@ class MovieWriter(object):
         """
         if self.cv2video:
             self.cv2video.release()
+            self.cv2video = None
 
             # get the total frames in the video
             vid = cv2.VideoCapture(self.path)
             total_frames = vid.get(cv2.cv.CV_CAP_PROP_FRAME_COUNT)
             vid.release()
-            logging.info("TOTAL FRAMES IN VIDEO FILE: {}".format(total_frames))
+            logging.debug("TOTAL FRAMES IN VIDEO FILE: {}".format(total_frames))
 
     def __del__(self):
         self.release()
@@ -397,7 +398,7 @@ if __name__ == '__main__':
     import argparse
     import signal
 
-    logging.basicConfig(level=logging.INFO,
+    logging.basicConfig(level=logging.DEBUG,
                 format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     parser = argparse.ArgumentParser()
@@ -421,8 +422,9 @@ if __name__ == '__main__':
                      fps=args.fps)
 
     def exit(signal, frame):
-        vw.close()
-        sys.exit(0)
+        #vw.close()
+        #sys.exit(0)
+        pass
 
     signal.signal(signal.SIGINT, exit)
 
