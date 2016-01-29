@@ -101,10 +101,15 @@ class VideoWriter(object):
                 read_success = False
 
                 if os.path.isfile(img_path):
-                    time.sleep(0.01)  # sometimes multipage tif writing has issues if you try to read it too quickly
+                    time.sleep(0.01)
 
                     try:
                         img = imread(img_path)
+
+                        # sometimes multipage tif writing has issues if you try to read it too quickly
+                        if(img[-1].max()) <=1:
+                            raise IOError("Stack not finished writing.")
+                        
                         read_success = True
                     except Exception as e:
                         read_success = False

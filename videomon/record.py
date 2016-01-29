@@ -35,7 +35,10 @@ warnings.simplefilter("ignore")  #suppress tifffile warnings
 
 import cv2
 import numpy as np
-from lib.tifffile import imsave
+try:
+    from tifffile import imsave
+except ImportError:
+    from lib.tifffile import imsave
 import h5py
 
 from toolbox.misc.timer import timeit
@@ -582,10 +585,15 @@ class MovieFileProxy(object):
         self._current_index += 1
         if self._current_index%self.stack_size == 0:
             img_path = "%s_%i.tif" % (self.temp_path, self.frame_index)
-            imsave(img_path, self._current_stack)
-            self.frame_index += 1
+            self._save_img_stack(img_path, self._current_stack)
             #print("FRAME INDEX: {}".format(self.frame_index))
         #print(self._current_index)
+
+    def _save_img_stack(self, path, img_stack):
+        imsave(path, img_stack)
+        with open(path, 'a') as f:
+            f.flush()
+        self.frame_index += 1
 
     def _flush_frames(self):
         """
@@ -595,8 +603,7 @@ class MovieFileProxy(object):
         if stack_index != 0:
             partial_stack = self._current_stack[:stack_index]
             img_path = "%s_%i.tif" % (self.temp_path, self.frame_index)
-            imsave(img_path, partial_stack)
-            self.frame_index += 1
+            self._save_img_stack(img_path, partial_stack)
             logging.debug("Partial stack saved @ {}".format(img_path))
 
     def close(self, frame_times=[]):
