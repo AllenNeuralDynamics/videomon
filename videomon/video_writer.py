@@ -118,6 +118,8 @@ class VideoWriter(object):
                 if i % 2 == 0:
                     try:
                         cv2.imshow(self.temp_path, img[-1])
+                    except UnboundLocalError:
+                        pass
                     except Exception as e:
                         logging.warning("Couldn't display img: {}".format(e))
                     cv2.waitKey(1)
