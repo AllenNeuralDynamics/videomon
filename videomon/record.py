@@ -298,9 +298,11 @@ class RecorderAVT(BaseRecorder):
         self.cam.setProperty("SyncOutSource", "GPO")
         try:
             from toolbox.IO.nidaq import DigitalOutput
-            self.do = DigitalOutput(self.sync_dev, self.sync_port)
+            self.do = DigitalOutput(self.sync_dev,
+                                    port=self.sync_port,
+                                    lines=self.sync_line,)
             self.do.start()
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
         except ImportError as e:
             logging.warning("Couldn't import NI toolbox: %s" % e)
             self.do = None
@@ -336,7 +338,7 @@ class RecorderAVT(BaseRecorder):
 
     def _clear_sync(self):
         if self.do:
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
             self.do.clear()
 
     def start_movie(self, path):
@@ -358,7 +360,7 @@ class RecorderAVT(BaseRecorder):
     #@timeit
     def next_frame(self):
         if self.output_movie and self.do:
-            self.do.writeBit(self.sync_line, 1)
+            self.do.writeBit(0, 1)
 
         if not self._init:
             self.cam.queueFrame()
@@ -369,7 +371,7 @@ class RecorderAVT(BaseRecorder):
         frame = self.cam.frame_to_ndarray()
 
         if self.output_movie and self.do:
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
 
         if frame is not None:
             if self.fliplr:
@@ -453,9 +455,11 @@ class RecorderWebcam(BaseRecorder):
     def _setup_sync(self):
         try:
             from toolbox.IO.nidaq import DigitalOutput
-            self.do = DigitalOutput(self.sync_dev, self.sync_port)
+            self.do = DigitalOutput(self.sync_dev,
+                                    port=self.sync_port,
+                                    lines=self.sync_line,)
             self.do.start()
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
         except ImportError as e:
             logging.warning("Couldn't import NI toolbox: %s" % e)
             self.do = None
@@ -471,7 +475,7 @@ class RecorderWebcam(BaseRecorder):
 
     def _clear_sync(self):
         if self.do:
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
             self.do.clear()
 
     def start_movie(self, path):
@@ -491,13 +495,13 @@ class RecorderWebcam(BaseRecorder):
 
     def next_frame(self):
         if self.output_movie and self.do:
-            self.do.writeBit(self.sync_line, 1)
+            self.do.writeBit(0, 1)
 
         frame = self.cam.retrieveFrame()
         self.cam.queueFrame()
 
         if self.output_movie and self.do:
-            self.do.writeBit(self.sync_line, 0)
+            self.do.writeBit(0, 0)
 
         if frame is not None:
             if self.fliplr:
