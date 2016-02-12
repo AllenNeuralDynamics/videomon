@@ -45,6 +45,8 @@ class VideoDevice(RemoteObject):
         
     def stop_record(self):
         self._controller.stop_record()
+
+        self._controller.clear_temp_img_folder()
         
     def shutdown(self):
         """

@@ -148,8 +148,8 @@ class Controller(object):
         for r in self.recorders:
             r.stop_record()
         #wait on them to finish
-        for r in self.recorders:
-            self._wait_for_completion(120)
+        #for r in self.recorders:
+        #    self._wait_for_completion(120)
         self.sock.sendto("#", ("localhost", 9999))
 
     def run_forever(self):
@@ -198,7 +198,7 @@ class Controller(object):
                 #send response to tango device if it is listening
                 self.sock.sendto("#", ('localhost', 9999))
             else:
-                logging.error("Command not understood: %s" % data)
+                logging.error("Command not understood by controller: %s" % data)
         except socket.error:
             pass  # don't care about non-blocking socket errors
         return None

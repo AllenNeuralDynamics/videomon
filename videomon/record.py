@@ -121,7 +121,7 @@ class BaseRecorder(object):
 
             self.start_display()
 
-        self.sock.sendto("#", ("localhost", 10000))
+        #self.sock.sendto("#", ("localhost", 10000))
 
     def _stop_sync(self):
         """
