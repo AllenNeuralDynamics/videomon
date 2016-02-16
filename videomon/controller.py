@@ -135,6 +135,7 @@ class Controller(object):
             r.stop_display()
 
     def start_record(self, path=""):
+        self.clear_temp_img_folder()
         if not path:
             dt = datetime.datetime.now()
             path = os.path.join(DEFAULT_VIDEO_DIR,
