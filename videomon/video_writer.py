@@ -391,7 +391,7 @@ def getGitCommit(package):
     os.chdir(folder)
     try:
         short_hash = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"])
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, WindowsError):
         os.chdir(cwd)
         return None
     short_hash = short_hash.strip("\n")
