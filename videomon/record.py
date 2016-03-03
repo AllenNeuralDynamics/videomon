@@ -87,6 +87,9 @@ class BaseRecorder(object):
         #track frametimes
         self.frametimes = []
 
+        #track camera profile
+        self.camera_profile = {}
+
         #inform controller of setup complete
         self.sock.sendto("#", ("localhost", 10000))
 
@@ -115,7 +118,7 @@ class BaseRecorder(object):
 
     def stop_movie(self):
         if self.output_movie:
-            self.output_movie.close(self.frametimes)
+            self.output_movie.close(self.frametimes, self.camera_profile)
             self.output_movie = None
             self.frametimes = []
 
@@ -287,6 +290,8 @@ class RecorderAVT(BaseRecorder):
         logging.info("Camera profile: {}".format(profile))
         for k, v in profile.iteritems():
             self.cam.setProperty(k, v)
+
+        self.camera_profile = profile
 
         self.fps = self.cam.getProperty("AcquisitionFrameRateAbs")
 
@@ -610,7 +615,7 @@ class MovieFileProxy(object):
             self._save_img_stack(img_path, partial_stack)
             logging.debug("Partial stack saved @ {}".format(img_path))
 
-    def close(self, frame_times=[]):
+    def close(self, frame_times=[], camera_config={}):
         try:
             self._flush_frames()
         except Exception as e:
@@ -642,6 +647,9 @@ class MovieFileProxy(object):
                                                    dtype=np.float64))
                 f.create_dataset("frame_intervals",
                                  data=frame_intervals)
+                config = np.string_(str(camera_config))
+                f.create_dataset("camera_config", data=config)
+            logging.debug("Frame intervals and camera configuration saved @ {}".format(path))
 
 
 
