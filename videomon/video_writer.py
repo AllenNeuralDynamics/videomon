@@ -84,7 +84,7 @@ class VideoWriter(object):
         """
         Collects frames into a movie.
 
-        ##TODO: Clean this up.  It has gotten to long and ridiculous.
+        ##TODO: Clean this up.  It has gotten too long and ridiculous.
 
         """
         i = self.start_index

@@ -42,6 +42,7 @@ except ImportError:
 import h5py
 
 from toolbox.misc.timer import timeit
+#from toolbox.misc.display import DisplayWindow
 import video_writer
 
 #set some nice
@@ -62,9 +63,22 @@ for folder in [DEFAULT_CONFIG_DIR]:
 
 class BaseRecorder(object):
     """
-    Generic Recorder.  Other recorders inherit this.  Shouldn't be used
-        on its own.
+    Generic Recorder.  Other recorders inherit this.
     """
+
+    DEFAULT_CONFIG = {
+        "camera": {},
+        "window": {
+            "pos": None,
+            "name": None,
+        },
+        "sync": {
+            "device": "Dev1",
+            "port": 0,
+            "line": 0,
+        }
+    }
+
     def __init__(self, port, **kwargs):
         #setup the Camera
         self._setup_camera()
@@ -80,6 +94,7 @@ class BaseRecorder(object):
 
         #setup display window
         self.display = None
+        self._window_name = ""
 
         #track framecount
         self.framecount = 0
@@ -146,11 +161,18 @@ class BaseRecorder(object):
 
     def start_display(self):
         if not self.display:
-            self.display = [cv2.namedWindow(self.cam_id)]
+            display_config = self._get_camera_profile(self.cam_id)['window']
+            window_name = display_config['name']
+            window_pos = display_config['pos']
+            self._window_name = window_name or self.cam_id
+            self.display = [cv2.namedWindow(self._window_name)] #why is this a list?
+            if window_pos is not None:
+                cv2.waitKey(1)
+                cv2.moveWindow(self._window_name, *window_pos)
 
     def stop_display(self):
         if self.display:
-            cv2.destroyWindow(self.cam_id)
+            cv2.destroyWindow(self._window_name)
             self.display = None
 
     def run_forever(self):
@@ -173,7 +195,7 @@ class BaseRecorder(object):
         """
         try:
             data, addr = self.sock.recvfrom(128)
-            print(data, addr)
+            #print(data, addr)
             if data[0] == "0":
                 self.stop_movie()
             elif data[0] == "1":
@@ -190,6 +212,26 @@ class BaseRecorder(object):
         except socket.error:
             pass  # don't care about non-blocking socket errors
         return None
+
+    def _get_camera_profile(self, cam_id):
+        """
+        Gets a camera profile if one exists.
+        """
+        if cam_id:
+            config_path = os.path.join(DEFAULT_CONFIG_DIR, cam_id)
+            if os.path.isfile(config_path):
+                try:
+                    with open(config_path, 'r') as f:
+                        return json.load(f)
+                except Exception as e:
+                    logging.warning("Couldn't load camera profile file: {}".format(e))
+            else:
+                # it it doesn't exist lets make one with default settings
+                with open(config_path, 'w') as f:
+                    json.dump(self.DEFAULT_CONFIG, f, sort_keys=True, indent=4,
+                        separators=(",", ": "))
+                    logging.info("Saved default config to @ {}".format(config_path))
+                return self.DEFAULT_CONFIG
 
     def close(self):
         self._clear_sync()
@@ -224,7 +266,7 @@ class RecorderAVT(BaseRecorder):
     Examples
     --------
 
-    >>> rec = RecorderAVT(cam_id="50-12345678", size=(640,480))
+    >>> rec = RecorderAVT(cam_id="50-12345678")
     >>> rec.start_movie("C:/test.avi")
     >>> for i in range(120):
     ...     rec.next_frame()
@@ -234,17 +276,28 @@ class RecorderAVT(BaseRecorder):
     """
 
     DEFAULT_CONFIG = {
-        "PixelFormat": "Mono8",
-        "AcquisitionFrameRateAbs": 60.0,
-        "ExposureTimeAbs": 15000,
-        "ExposureAuto": "Off",
-        "ExposureMode": "Timed",
-        "Width": 640,
-        "Height": 480,
-        "OffsetX": 0,
-        "OffsetY": 0,
-        "Gain": 0.0,
-        "TriggerSource": "FixedRate",
+        "camera": {
+            "PixelFormat": "Mono8",
+            "AcquisitionFrameRateAbs": 60.0,
+            "ExposureTimeAbs": 15000,
+            "ExposureAuto": "Off",
+            "ExposureMode": "Timed",
+            "Width": 640,
+            "Height": 480,
+            "OffsetX": 0,
+            "OffsetY": 0,
+            "Gain": 0.0,
+            "TriggerSource": "FixedRate",
+        },
+        "window": {
+            "pos": None,
+            "name": None,
+        },
+        "sync": {
+            "device": "Dev1",
+            "port": 0,
+            "line": 0,
+        }
     }
 
     def __init__(self,
@@ -255,22 +308,14 @@ class RecorderAVT(BaseRecorder):
                  port=10001,
                  fliplr=False,
                  fps=60.0,
-                 sync_dev="Dev1",
-                 sync_port=0,
-                 sync_line=0,
                  ):
 
         self.index = index
         self.cam_id = cam_id
-        self.size = size
         self.offset = offset
         self.port = port
         self.fliplr = fliplr
         self.fps = fps
-
-        self.sync_dev = sync_dev
-        self.sync_port = sync_port
-        self.sync_line = sync_line
 
         super(RecorderAVT, self).__init__(self.port)
 
@@ -285,10 +330,9 @@ class RecorderAVT(BaseRecorder):
             self.cam = Camera(self.index, verbose=True)
 
         profile = self._get_camera_profile(self.cam_id)
-        if not profile:
-            profile = self.DEFAULT_CONFIG
-        logging.info("Camera profile: {}".format(profile))
-        for k, v in profile.iteritems():
+        camera_config = profile['camera']
+        logging.info("Camera profile: {}".format(camera_config))
+        for k, v in camera_config.iteritems():
             self.cam.setProperty(k, v)
 
         self.camera_profile = profile
@@ -303,9 +347,10 @@ class RecorderAVT(BaseRecorder):
         self.cam.setProperty("SyncOutSource", "GPO")
         try:
             from toolbox.IO.nidaq import DigitalOutput
-            self.do = DigitalOutput(self.sync_dev,
-                                    port=self.sync_port,
-                                    lines=self.sync_line,)
+            sync_config = self._get_camera_profile(self.cam_id)['sync']
+            self.do = DigitalOutput(sync_config['device'],
+                                    port=sync_config['port'],
+                                    lines=sync_config['line'],)
             self.do.start()
             self.do.writeBit(0, 0)
         except ImportError as e:
@@ -314,24 +359,6 @@ class RecorderAVT(BaseRecorder):
         except Exception as e:
             logging.warning("Couldn't start sync output: %s" % e)
             self.do = None
-
-    def _get_camera_profile(self, cam_id):
-        """
-        Gets a camera profile if one exists.
-        """
-        if cam_id:
-            config_path = os.path.join(DEFAULT_CONFIG_DIR, cam_id)
-            if os.path.isfile(config_path):
-                try:
-                    with open(config_path, 'r') as f:
-                        return json.load(f)
-                except Exception as e:
-                    logging.warning("Couldn't load camera profile file: {}".format(e))
-            else:
-                # it it doesn't exist lets make one with default settings
-                with open(config_path, 'w') as f:
-                    json.dump(self.DEFAULT_CONFIG, f, sort_keys=True, indent=4,
-                        separators=(",", ": "))
 
     def _start_sync(self):
         #set IO for synchronization
@@ -347,7 +374,7 @@ class RecorderAVT(BaseRecorder):
             self.do.clear()
 
     def start_movie(self, path):
-        print("PATH:", path)
+        logging.info("MOVIE PATH: {}".format(path))
         if self.display:
             self.stop_display()
         if self.output_movie:
@@ -355,7 +382,7 @@ class RecorderAVT(BaseRecorder):
         filename = os.path.basename(path)
         temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
         temp_path = os.path.splitext(temp_path)[0]
-        print("TEMP PATH:", temp_path)
+        logging.info("TEMP IMG PATH: {}".format(temp_path))
         self.output_movie = MovieFileProxy(temp_path=temp_path,
                                            destination=path,
                                            port=self.port+100,
@@ -385,7 +412,7 @@ class RecorderAVT(BaseRecorder):
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
-                cv2.imshow(self.cam_id, frame)
+                cv2.imshow(self._window_name, frame)
                 if cv2.waitKey(1) & 0xFF == ord('q'):
                     return False
             self.framecount += 1
@@ -420,24 +447,35 @@ class RecorderWebcam(BaseRecorder):
     >>> rec.stop_movie()
     >>> rec.close()
     """
+
+    DEFAULT_CONFIG = {
+        "camera": {
+            "exposure": -6,
+            "width": 640,
+            "height": 480,
+        },
+        "window": {
+            "pos": None,
+            "name": None,
+        },
+        "sync": {
+            "device": "Dev1",
+            "port": 0,
+            "line": 0,
+        }
+    }
+
     def __init__(self,
                  index=0,
                  size=None,
                  port=10001,
                  fliplr=False,
-                 sync_dev="Dev1",
-                 sync_port=0,
-                 sync_line=0):
+                ):
 
         self.index = int(index)
         self.cam_id = str(self.index)
-        self.size = size
         self.port = port
         self.fliplr = fliplr
-
-        self.sync_dev = sync_dev
-        self.sync_port = sync_port
-        self.sync_line = sync_line
 
         super(RecorderWebcam, self).__init__(self.port)
 
@@ -445,24 +483,19 @@ class RecorderWebcam(BaseRecorder):
         from toolbox.Cameras.webcam import Camera
         self.cam = Camera(self.index, verbose=True)
 
-        if self.size:
-            try:
-                self.cam.setProperty("width", self.size[0])
-                self.cam.setProperty("height", self.size[1])
-            except Exception as e:
-                logging.warning("Failed to set camera size: %s" % e)
-
-        ##TODO: Handle offset.
-        self.cam.setProperty("exposure", -8)
+        camera_config = self._get_camera_profile(self.cam_id)['camera']
+        for k, v in camera_config.iteritems():
+            self.cam.setProperty(k, v)
 
         self.cam.queueFrame()
 
     def _setup_sync(self):
         try:
             from toolbox.IO.nidaq import DigitalOutput
-            self.do = DigitalOutput(self.sync_dev,
-                                    port=self.sync_port,
-                                    lines=self.sync_line,)
+            sync_config = self._get_camera_profile(self.cam_id)['sync']
+            self.do = DigitalOutput(sync_config['device'],
+                                    port=sync_config['port'],
+                                    lines=sync_config['line'],)
             self.do.start()
             self.do.writeBit(0, 0)
         except ImportError as e:
@@ -515,7 +548,7 @@ class RecorderWebcam(BaseRecorder):
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
-                cv2.imshow(self.cam_id, frame)
+                cv2.imshow(self._window_name, frame)
                 if cv2.waitKey(1) & 0xFF == ord('q'):
                     return False
             self.framecount += 1
@@ -545,8 +578,9 @@ class MovieFileProxy(object):
 
     Examples
     --------
-    >>> mfp = MovieFileProxy("C:/tmp/test", "C:/output/test.avi, port=10001)
+    >>> mfp = MovieFileProxy("C:/tmp/test", "C:/output/test.avi", port=10001)
     >>> for i in range(120):
+    ...     # grab a frame from somewhere
     ...     mfp.add_frame(frame)
     >>> mfp.close()
 
@@ -704,19 +738,13 @@ if __name__ == '__main__':
         recorder = RecorderWebcam(index=args.camera_id,
                                   port=args.port,
                                   size=size,
-                                  fliplr=args.reverse,
-                                  sync_dev=dev,
-                                  sync_port=port,
-                                  sync_line=line,)
+                                  fliplr=args.reverse,)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,
                                offset=offset,
                                port=args.port,
-                               fliplr=args.reverse,
-                               sync_dev=dev,
-                               sync_port=port,
-                               sync_line=line,)
+                               fliplr=args.reverse,)
 
     def exit(signal, frame):
         if recorder.output_movie:

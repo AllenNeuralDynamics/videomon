@@ -96,7 +96,7 @@ class Controller(object):
         camera_id : str
             AVT ID for a camera.
         size : str
-            Image sizee in WxH format
+            Image size in WxH format
         offset : str
             Image offset in XxY format
         fliplr : bool
