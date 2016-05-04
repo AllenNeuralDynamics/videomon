@@ -42,7 +42,7 @@ except ImportError:
 import h5py
 
 from toolbox.misc.timer import timeit
-#from toolbox.misc.display import DisplayWindow
+from toolbox.misc.display import DisplayWindow
 import video_writer
 
 #set some nice
@@ -94,7 +94,7 @@ class BaseRecorder(object):
 
         #setup display window
         self.display = None
-        self._window_name = ""
+        #self._window_name = ""
 
         #track framecount
         self.framecount = 0
@@ -164,15 +164,14 @@ class BaseRecorder(object):
             display_config = self._get_camera_profile(self.cam_id)['window']
             window_name = display_config['name']
             window_pos = display_config['pos']
-            self._window_name = window_name or self.cam_id
-            self.display = [cv2.namedWindow(self._window_name)] #why is this a list?
+            window_name or self.cam_id
+            self.display = DisplayWindow(window_name or self.cam_id)
             if window_pos is not None:
-                cv2.waitKey(1)
-                cv2.moveWindow(self._window_name, *window_pos)
+                self.display.set_pos(*window_pos)
 
     def stop_display(self):
         if self.display:
-            cv2.destroyWindow(self._window_name)
+            self.display.close()
             self.display = None
 
     def run_forever(self):
@@ -412,9 +411,7 @@ class RecorderAVT(BaseRecorder):
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
-                cv2.imshow(self._window_name, frame)
-                if cv2.waitKey(1) & 0xFF == ord('q'):
-                    return False
+                self.display.show(frame)
             self.framecount += 1
         return frame
 
@@ -548,9 +545,7 @@ class RecorderWebcam(BaseRecorder):
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
             if self.display:
-                cv2.imshow(self._window_name, frame)
-                if cv2.waitKey(1) & 0xFF == ord('q'):
-                    return False
+                self.display.show(frame)
             self.framecount += 1
         return frame
 
