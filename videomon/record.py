@@ -71,8 +71,10 @@ class BaseRecorder(object):
         "window": {
             "pos": None,
             "name": None,
+            "scale": 1.0,
         },
         "sync": {
+            "enabled": False,
             "device": "Dev1",
             "port": 0,
             "line": 0,
@@ -164,10 +166,12 @@ class BaseRecorder(object):
             display_config = self._get_camera_profile(self.cam_id)['window']
             window_name = display_config['name']
             window_pos = display_config['pos']
+            window_scale = display_config['scale']
             window_name or self.cam_id
             self.display = DisplayWindow(window_name or self.cam_id)
             if window_pos is not None:
                 self.display.set_pos(*window_pos)
+            self.display.scale = window_scale
 
     def stop_display(self):
         if self.display:
@@ -217,7 +221,8 @@ class BaseRecorder(object):
         Gets a camera profile if one exists.
         """
         if cam_id:
-            config_path = os.path.join(DEFAULT_CONFIG_DIR, cam_id)
+            config_path = os.path.join(DEFAULT_CONFIG_DIR,
+                                       "{}.json".format(cam_id))
             if os.path.isfile(config_path):
                 try:
                     with open(config_path, 'r') as f:
@@ -291,8 +296,10 @@ class RecorderAVT(BaseRecorder):
         "window": {
             "pos": None,
             "name": None,
+            "scale": 1.0,
         },
         "sync": {
+            "enabled": False,
             "device": "Dev1",
             "port": 0,
             "line": 0,
@@ -341,22 +348,29 @@ class RecorderAVT(BaseRecorder):
         super(RecorderAVT, self)._setup_camera()
 
     def _setup_sync(self):
-        #setup IO?
+        """
+        ##TODO: make this part of `BaseRecorder`
+        """
         self.cam.setProperty("SyncOutSelector", 'SyncOut1')
         self.cam.setProperty("SyncOutSource", "GPO")
-        try:
-            from toolbox.IO.nidaq import DigitalOutput
-            sync_config = self._get_camera_profile(self.cam_id)['sync']
-            self.do = DigitalOutput(sync_config['device'],
-                                    port=sync_config['port'],
-                                    lines=sync_config['line'],)
-            self.do.start()
-            self.do.writeBit(0, 0)
-        except ImportError as e:
-            logging.warning("Couldn't import NI toolbox: %s" % e)
-            self.do = None
-        except Exception as e:
-            logging.warning("Couldn't start sync output: %s" % e)
+
+        sync_config = self._get_camera_profile(self.cam_id)['sync']
+        if sync_config['enabled']:
+            try:
+                from toolbox.IO.nidaq import DigitalOutput
+                
+                self.do = DigitalOutput(sync_config['device'],
+                                        port=sync_config['port'],
+                                        lines=sync_config['line'],)
+                self.do.start()
+                self.do.writeBit(0, 0)
+            except ImportError as e:
+                logging.warning("Couldn't import NI toolbox: %s" % e)
+                self.do = None
+            except Exception as e:
+                logging.warning("Couldn't start sync output: %s" % e)
+                self.do = None
+        else:
             self.do = None
 
     def _start_sync(self):
@@ -447,15 +461,17 @@ class RecorderWebcam(BaseRecorder):
 
     DEFAULT_CONFIG = {
         "camera": {
-            "exposure": -6,
+            "exposure": -8,
             "width": 640,
             "height": 480,
         },
         "window": {
             "pos": None,
             "name": None,
+            "scale": 1.0,
         },
         "sync": {
+            "enabled": False,
             "device": "Dev1",
             "port": 0,
             "line": 0,
@@ -487,19 +503,22 @@ class RecorderWebcam(BaseRecorder):
         self.cam.queueFrame()
 
     def _setup_sync(self):
-        try:
-            from toolbox.IO.nidaq import DigitalOutput
-            sync_config = self._get_camera_profile(self.cam_id)['sync']
-            self.do = DigitalOutput(sync_config['device'],
-                                    port=sync_config['port'],
-                                    lines=sync_config['line'],)
-            self.do.start()
-            self.do.writeBit(0, 0)
-        except ImportError as e:
-            logging.warning("Couldn't import NI toolbox: %s" % e)
-            self.do = None
-        except Exception as e:
-            logging.warning("Couldn't start sync output: %s" % e)
+        sync_config = self._get_camera_profile(self.cam_id)['sync']
+        if sync_config['enabled']:
+            try:
+                from toolbox.IO.nidaq import DigitalOutput
+                self.do = DigitalOutput(sync_config['device'],
+                                        port=sync_config['port'],
+                                        lines=sync_config['line'],)
+                self.do.start()
+                self.do.writeBit(0, 0)
+            except ImportError as e:
+                logging.warning("Couldn't import NI toolbox: %s" % e)
+                self.do = None
+            except Exception as e:
+                logging.warning("Couldn't start sync output: %s" % e)
+                self.do = None
+        else:
             self.do = None
 
     def _start_sync(self):
