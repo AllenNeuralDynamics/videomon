@@ -673,7 +673,16 @@ class MovieFileProxy(object):
         except socket.error:
             #sometimes this hangs?  TODO: figure out why
             pass
-        self.sp.wait()
+        
+        #self.sp.wait() # can't wait with a timeout so instead we hack one using poll()
+
+        t = time.clock()
+        while time.clock()-t < 10:
+            ret = self.sp.poll()
+            if ret is not None:
+                break
+        self.sp.terminate()
+        
         self.sock.shutdown(1)
         self.sock.close()
         #add frame intervals
@@ -690,14 +699,17 @@ class MovieFileProxy(object):
             logging.debug("Dropped frame intervals: {}".format(drop_intervals))
             name, ext = os.path.splitext(self.destination)
             path = name + ".h5"
-            with h5py.File(path, 'a') as f:
-                frame_intervals = np.diff(np.array(frame_times,
-                                                   dtype=np.float64))
-                f.create_dataset("frame_intervals",
-                                 data=frame_intervals)
-                config = np.string_(str(camera_config))
-                f.create_dataset("camera_config", data=config)
-            logging.debug("Frame intervals and camera configuration saved @ {}".format(path))
+            try:
+                with h5py.File(path, 'a') as f:
+                    frame_intervals = np.diff(np.array(frame_times,
+                                                       dtype=np.float64))
+                    f.create_dataset("frame_intervals",
+                                     data=frame_intervals)
+                    config = np.string_(str(camera_config))
+                    f.create_dataset("camera_config", data=config)
+                logging.debug("Frame intervals and camera configuration saved @ {}".format(path))
+            except Exception as e:
+                logging.error("Failed to save frame intervals @ {} because: {}".format(path, e))
 
 
 
