@@ -229,6 +229,7 @@ class BaseRecorder(object):
                         return json.load(f)
                 except Exception as e:
                     logging.warning("Couldn't load camera profile file: {}".format(e))
+                    return self.DEFAULT_CONFIG
             else:
                 # it it doesn't exist lets make one with default settings
                 with open(config_path, 'w') as f:
