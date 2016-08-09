@@ -212,9 +212,9 @@ class MovieFile(object):
             path = path
         else:
             path = os.path.splitext(self.path)[0]+".h5"
-        with h5py.File(path, 'w') as f:
-            shape = self.movie_writer.img_type['cv_shape']
-            meta = {
+        try:
+            shape = self.movie_writer.img_type['cv_shape'] or (0,0)
+            meta_dict = {
                 'width': shape[1],
                 'height': shape[0],
                 'frames': self.movie_writer.frames_written,
@@ -225,10 +225,25 @@ class MovieFile(object):
                 'color': self.movie_writer.color,
                 'git_commit': getGitCommit("videomon"),
             }
-            meta = np.string_(str(meta))
-            f.create_dataset('video_metadata', data=meta)
+        except Exception as e:
+            logging.error("Failed to gather video metadata: {}".format(e))
+            return
+        try:
+            with h5py.File(path, 'w') as f:
+                
+                meta = np.string_(str(meta_dict))
+                f.create_dataset('video_metadata', data=meta)
+            logging.info("HDF5 written: {}".format(path))
 
-        logging.info("HDF5 written: {}".format(path))
+        except Exception as e:
+            logging.error("Failed to write HDF5 metadata file: {}".format(e))
+            # dump metadata to json instead of it can be recovered
+            # the hdf5 file only contains metadata, so shouldn't we just switch to json anyway?
+            import json
+            json_path = path.replace(".h5", ".json")
+            with open(json_path, 'w') as f:
+                json.dump(meta_dict, f)
+            logging.error("Metadata dumped @ {}".format(json_path))
 
     def close(self):
         self.movie_writer.release()

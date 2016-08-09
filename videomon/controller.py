@@ -297,7 +297,15 @@ class RecorderProxy(object):
 
     def close(self):
         self.sock.sendto("4", ("localhost", self.port))
-        self.sp.wait()
+
+        #self.sp.wait() # can't timeout so we hack one in instead
+        t = time.clock()
+        while time.clock()-t < 10:
+            ret = self.sp.poll()
+            if ret is not None:
+                break
+        self.sp.terminate()
+
         self.sock.shutdown(1)
         self.sock.close()
 

@@ -56,6 +56,7 @@ class VideoDevice(RemoteObject):
         try:
             self._controller.shutdown()
         except SystemExit:
+            # quitting
             pass
         self._controller = None
         logging.info("Controller stopped.")
@@ -87,7 +88,11 @@ class VideoDevice(RemoteObject):
         copyfile(source, destination)
         logging.info("... Finished!")
         if self.delete_on_copy:
-            os.remove(source)
+            try:
+                os.remove(source)
+            except Exception as e:
+                logging.warning("Failed to remove source file.")
+                pass
             logging.info("*** Local copy removed ***")
         
 if __name__ == "__main__":
