@@ -43,7 +43,9 @@ import h5py
 
 from toolbox.misc.timer import timeit
 from toolbox.misc.display import DisplayWindow
+from zro import Proxy, ZroError
 import video_writer
+
 
 #set some nice
 try:
@@ -630,7 +632,9 @@ class MovieFileProxy(object):
                                                        )
         self.sp = subprocess.Popen(exec_str.split())
         logging.info("Starting subprocess: {}".format(exec_str))
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        #self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.proxy = Proxy("localhost:{}".format(self.port),
+                           timeout=2.0)
 
     def add_frame(self, frame):
         """
@@ -670,10 +674,10 @@ class MovieFileProxy(object):
         except Exception as e:
             logging.warning("Failed to flush frames. Check video frame count. {}".format(e))
         try:
-            self.sock.sendto(str(self.frame_index), ("localhost", self.port))
-        except socket.error:
-            #sometimes this hangs?  TODO: figure out why
-            pass
+            #self.sock.sendto(str(self.frame_index), ("localhost", self.port))
+            self.proxy.stop_index = self.frame_index
+        except ZroError as e:
+            logging.warning("Failed to send stop index: {}".format(e))
         
         #self.sp.wait() # can't wait with a timeout so instead we hack one using poll()
 
@@ -684,8 +688,8 @@ class MovieFileProxy(object):
                 break
         self.sp.terminate()
         
-        self.sock.shutdown(1)
-        self.sock.close()
+        #self.sock.shutdown(1)
+        #self.sock.close()
         #add frame intervals
         if frame_times:
             avg_frame_interval = np.mean(np.diff(np.array(frame_times,

@@ -21,6 +21,8 @@ from lib.tifffile import imread
 import cv2
 import h5py
 
+from zro import RemoteObject
+
 from videomon import __version__
 
 #set some nice
@@ -32,7 +34,7 @@ except (AttributeError, ImportError):
     print("Don't have psutil, can't set nice.")
 
 
-class VideoWriter(object):
+class VideoWriter(RemoteObject):
     """
     Writes a sequence of images to a video.
 
@@ -45,8 +47,16 @@ class VideoWriter(object):
         fps (float): output video playback fps
 
     """
-    def __init__(self, temp_path, destination="", start_index=0,
-                 port=10001, display=True, fps=30.0):
+    def __init__(self,
+                 temp_path,
+                 destination="",
+                 start_index=0,
+                 port=10001,
+                 display=True,
+                 fps=30.0):
+
+        super(VideoWriter, self).__init__(rep_port=port)
+        
         self.temp_path = temp_path
         self.start_index = start_index
         self.folder = os.path.dirname(temp_path)
@@ -68,10 +78,10 @@ class VideoWriter(object):
         self.video = MovieFile(self.destination,
                                self.fps)
 
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("0.0.0.0", port))
-        self.sock.settimeout(0.0)
+        # self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # self.sock.bind(("0.0.0.0", port))
+        # self.sock.settimeout(0.0)
 
         self.to_delete = []
 
@@ -144,9 +154,10 @@ class VideoWriter(object):
                 #UNCOMMENT THIS IF WHILE LOOP FAILS TO WRITE MOVIES
                 traceback.print_exc()
                 time.sleep(0.005)
-            socket_data = self._check_socket()
-            if socket_data is not None:
-                self.stop_index = int(socket_data)
+            #socket_data = self._check_socket()
+            self._check_rep()
+
+            if self.stop_index:
                 logging.info("Stop index received: {}".format(self.stop_index))
             if (self.stop_index is not None) & (self.stop_index == i):
                 break
@@ -168,19 +179,19 @@ class VideoWriter(object):
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
         #self.cleanup_old_frames(finish=True)
-        self.sock.shutdown(1)
-        self.sock.close()
+        # self.sock.shutdown(1)
+        # self.sock.close()
         sys.exit(0)
 
-    def _check_socket(self):
-        """
-        TODO: make this ZRO instead of udp
-        """
-        try:
-            data, addr = self.sock.recvfrom(128)
-        except socket.error as e:
-            return None
-        return data
+    # def _check_socket(self):
+    #     """
+    #     TODO: make this ZRO instead of udp
+    #     """
+    #     try:
+    #         data, addr = self.sock.recvfrom(128)
+    #     except socket.error as e:
+    #         return None
+    #     return data
 
 
 class MovieFile(object):
@@ -430,8 +441,8 @@ if __name__ == '__main__':
     parser.add_argument("destination", type=str,
                         help="file path for output video.")
 
-    parser.add_argument("-p", "--udp_port", type=int,
-                        help="UDP communication port.", default=10001)
+    parser.add_argument("-p", "--port", type=int,
+                        help="communication port.", default=10001)
     parser.add_argument("-d", "--display", help="Show video as your write.",
                         action="store_true")
     parser.add_argument("-f", "--fps", type=float, help="FPS for video playback.",
@@ -440,7 +451,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     vw = VideoWriter(args.temp_path, destination=args.destination,
-                     port=args.udp_port, display=args.display,
+                     port=args.port, display=args.display,
                      fps=args.fps)
 
     def exit(signal, frame):
