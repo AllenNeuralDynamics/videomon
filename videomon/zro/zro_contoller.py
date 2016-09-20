@@ -20,7 +20,7 @@ class VideoDevice(RemoteObject):
 
     def init(self):
         self.start_controller()
-        self.update_interval = 500
+        #self.update_interval = 500
         self.delete_on_copy = True
 
     def start_controller(self):
@@ -64,9 +64,6 @@ class VideoDevice(RemoteObject):
     def _onclose(self):
         self.shutdown()
 
-    def _onupdate(self):
-        self._controller.check_udp()  #is this even necessary?
-
     def load_config(self, config_path):
         """
         Loads a config file.
@@ -82,7 +79,6 @@ class VideoDevice(RemoteObject):
     def copy_arbitrary_file(self, source, destination):
         """
         Copy an arbitrary file to a specified path.
-
         """
         logging.info('Copying dataset:\n %s -> %s' % (source, destination))
         copyfile(source, destination)
@@ -100,6 +96,10 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO,
                 format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     vd = VideoDevice(5000)
+    from toolbox.Cameras.avt import get_cameras
+    cams = get_cameras()
+    for cam in cams:
+        vd.add_camera(cam)
     vd.run_forever()
         
         

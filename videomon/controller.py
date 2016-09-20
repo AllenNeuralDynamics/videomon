@@ -16,6 +16,8 @@ import time
 import sys
 import logging
 
+from zro import Proxy, RemoteObject
+
 import record
 
 ## TODO: Linux support
@@ -26,7 +28,7 @@ for folder in [DEFAULT_VIDEO_DIR, TEMP_IMG_FOLDER]:
         os.makedirs(folder)
 
 
-class Controller(object):
+class Controller(RemoteObject):
 
     """
     Controls N video recorders.
@@ -58,7 +60,8 @@ class Controller(object):
         self.recorders = []
         self.port = port
 
-        self.setup_socket()
+        #self.setup_socket()
+        super(Controller, self).__init__(rep_port=port)
 
         if camera_ids:
             for cam_id in camera_ids:
@@ -66,22 +69,22 @@ class Controller(object):
 
         self.clear_temp_img_folder()
 
-    def setup_socket(self):
-        """
-        Set up a communication socket so I can receive external commands.
-            Like from, say, a tango device?
+    # def setup_socket(self):
+    #     """
+    #     Set up a communication socket so I can receive external commands.
+    #         Like from, say, a tango device?
 
-        This controller can receive commands from essentially any process
-            capable of sending UDP data.
+    #     This controller can receive commands from essentially any process
+    #         capable of sending UDP data.
 
-        """
-        ip = '0.0.0.0'
-        port = self.port
+    #     """
+    #     ip = '0.0.0.0'
+    #     port = self.port
 
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind((ip, port))
-        self.sock.settimeout(0.0)
+    #     self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    #     self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    #     self.sock.bind((ip, port))
+    #     self.sock.settimeout(0.0)
 
     def add_recorder(self, camera_id, size=None, offset=None, fliplr=False,
                      sync="Dev1/0/0"):
@@ -119,7 +122,7 @@ class Controller(object):
                                                 fliplr=bool(fliplr),
                                                 sync=sync))
             #wait for recorder to finish
-            self._wait_for_completion(120)
+            #self._wait_for_completion(120)
         except Exception as e:
             logging.error("Error starting recorder: %s" % e)
 
@@ -151,71 +154,72 @@ class Controller(object):
         #wait on them to finish
         #for r in self.recorders:
         #    self._wait_for_completion(120)
-        self.sock.sendto("#", ("localhost", 9999))
+        #self.sock.sendto("#", ("localhost", 9999))
 
     def run_forever(self):
-        self.sock.sendto("#", ('localhost', 9999))  # send ready signal if tango device is listening
+        #self.sock.sendto("#", ('localhost', 9999))  # send ready signal if tango device is listening
         try:
             while 1:
-                stop = self.check_udp()  # from tango device
-                if stop:
-                    self.shutdown()
+                #stop = self.check_udp()  # from tango device
+                # if stop:
+                #     self.shutdown()
+                self._check_rep()
                 time.sleep(0.001)
         except KeyboardInterrupt:
             self.shutdown()
 
-    def check_udp(self):
-        """
-        Checks for UDP control signals.
+    # def check_udp(self):
+    #     """
+    #     Checks for UDP control signals.
 
-        TODO: replace this with ZRO because it is ghetto as fuck
+    #     TODO: replace this with ZRO because it is ghetto as fuck
 
-        0: Stop recording
-        1<path>: Start recording to the specified path.
-        2: Start displaying live feed
-        3: Stop displaying live feed
-        4: shutdown
-        5<camera_id>: Add camera recorder.
+    #     0: Stop recording
+    #     1<path>: Start recording to the specified path.
+    #     2: Start displaying live feed
+    #     3: Stop displaying live feed
+    #     4: shutdown
+    #     5<camera_id>: Add camera recorder.
 
-        """
-        try:
-            data, addr = self.sock.recvfrom(128)
-            print(data, addr)
-            if data[0] == "0":
-                self.stop_record()
-            elif data[0] == "1":
-                self.start_record(data[1:])
-            elif data[0] == "2":
-                self.start_display()
-            elif data[0] == "3":
-                self.stop_display()
-            elif data[0] == "4":
-                self.shutdown()
-                return 1
-            elif data[0] == "5":
-                recorder_str = data[1:]
-                recorder_list = recorder_str.split(" ")
-                self.add_recorder(*recorder_list)
-                #send response to tango device if it is listening
-                self.sock.sendto("#", ('localhost', 9999))
-            else:
-                logging.error("Command not understood by controller: %s" % data)
-        except socket.error:
-            pass  # don't care about non-blocking socket errors
-        return None
+    #     """
+    #     try:
+    #         data, addr = self.sock.recvfrom(128)
+    #         print(data, addr)
+    #         if data[0] == "0":
+    #             self.stop_record()
+    #         elif data[0] == "1":
+    #             self.start_record(data[1:])
+    #         elif data[0] == "2":
+    #             self.start_display()
+    #         elif data[0] == "3":
+    #             self.stop_display()
+    #         elif data[0] == "4":
+    #             self.shutdown()
+    #             return 1
+    #         elif data[0] == "5":
+    #             recorder_str = data[1:]
+    #             recorder_list = recorder_str.split(" ")
+    #             self.add_recorder(*recorder_list)
+    #             #send response to tango device if it is listening
+    #             self.sock.sendto("#", ('localhost', 9999))
+    #         else:
+    #             logging.error("Command not understood by controller: %s" % data)
+    #     except socket.error:
+    #         pass  # don't care about non-blocking socket errors
+    #     return None
 
-    def _wait_for_completion(self, seconds):
-        for i in range(seconds):
-            try:
-                data, addr = self.sock.recvfrom(128)
-                if data[0] == "#":
-                    logging.info("controller -> work complete!")
-                    return
-                else:
-                    raise socket.error("no response...")
-            except socket.error:
-                time.sleep(1)
-        logging.error("controller -> work timed out!")  #fix: should be raise?
+    # def _wait_for_completion(self, seconds):
+    #     for i in range(seconds):
+    #         try:
+    #             data, addr = self.sock.recvfrom(128)
+    #             if data[0] == "#":
+    #                 logging.info("controller -> work complete!")
+    #                 return
+    #             else:
+    #                 raise socket.error("no response...")
+    #         except socket.error:
+    #             time.sleep(1)
+    #     logging.error("controller -> work timed out!")  #fix: should be raise?
 
     def clear_temp_img_folder(self):
         try:
@@ -231,8 +235,8 @@ class Controller(object):
             r.close()
         self.clear_temp_img_folder()
         logging.info("Controller shutting down...")
-        self.sock.shutdown(1)
-        self.sock.close()
+        # self.sock.shutdown(1)
+        # self.sock.close()
         sys.exit(0)
 
 
@@ -261,8 +265,6 @@ class RecorderProxy(object):
         self.fliplr = fliplr
         self.sync = sync
 
-        logging.info("Image flip L-R: %s" % fliplr)
-
         self._setup_subprocess()
 
     def _setup_subprocess(self):
@@ -281,22 +283,31 @@ class RecorderProxy(object):
 
         logging.info("Starting subprocess: {}".format(exec_str))
         self.sp = subprocess.Popen(exec_str.split())
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        
+        #self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.proxy = Proxy("localhost:{}".format(self.port),
+                           timeout=20.0,
+                           serialization='json')
 
     def stop_record(self):
-        self.sock.sendto("0", ("localhost", self.port))
+        #self.sock.sendto("0", ("localhost", self.port))
+        self.proxy.stop_record()
 
     def start_record(self, filename):
-        self.sock.sendto("1%s" % filename, ("localhost", self.port))
+        #self.sock.sendto("1%s" % filename, ("localhost", self.port))
+        self.proxy.start_record(filename)
 
     def start_display(self):
-        self.sock.sendto("2", ("localhost", self.port))
+        #self.sock.sendto("2", ("localhost", self.port))
+        self.proxy.start_display()
 
     def stop_display(self):
-        self.sock.sendto("3", ("localhost", self.port))
+        #self.sock.sendto("3", ("localhost", self.port))
+        self.proxy.stop_display()
 
     def close(self):
-        self.sock.sendto("4", ("localhost", self.port))
+        #self.sock.sendto("4", ("localhost", self.port))
+        self.proxy._closing = True
 
         #self.sp.wait() # can't timeout so we hack one in instead
         t = time.clock()
@@ -306,8 +317,8 @@ class RecorderProxy(object):
                 break
         self.sp.terminate()
 
-        self.sock.shutdown(1)
-        self.sock.close()
+        # self.sock.shutdown(1)
+        # self.sock.close()
 
 
 if __name__ == '__main__':

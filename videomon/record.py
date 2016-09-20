@@ -17,7 +17,7 @@ Python Examples:
 
     >>> r = RecorderWebcam(index=0)
     >>> r.start_display()
-    >>> r.start_movie()
+    >>> r.start_record()
     >>> r.run_forever()  # CTRL+C to stop
 
 """
@@ -43,7 +43,7 @@ import h5py
 
 from toolbox.misc.timer import timeit
 from toolbox.misc.display import DisplayWindow
-from zro import Proxy, ZroError
+from zro import Proxy, ZroError, RemoteObject
 import video_writer
 
 
@@ -63,7 +63,7 @@ for folder in [DEFAULT_CONFIG_DIR]:
 
 
 
-class BaseRecorder(object):
+class BaseRecorder(RemoteObject):
     """
     Generic Recorder.  Other recorders inherit this.
     """
@@ -80,7 +80,11 @@ class BaseRecorder(object):
             "device": "Dev1",
             "port": 0,
             "line": 0,
-        }
+        },
+        "frame": {
+            "fliplr": False,
+            "flipud": False,
+        },
     }
 
     def __init__(self, port, **kwargs):
@@ -90,8 +94,13 @@ class BaseRecorder(object):
         #setup the IO
         self._setup_sync()
 
+        #setup_frame
+        self._setup_frame()
+
         #setup control socket
-        self._setup_socket()
+        #self._setup_socket()
+        super(BaseRecorder, self).__init__(rep_port=port)
+        self._closing = False
 
         #setup the file output
         self.output_movie = None
@@ -110,7 +119,7 @@ class BaseRecorder(object):
         self.camera_profile = {}
 
         #inform controller of setup complete
-        self.sock.sendto("#", ("localhost", 10000))
+        #self.sock.sendto("#", ("localhost", 10000))
 
     def _setup_camera(self):
         """
@@ -118,24 +127,36 @@ class BaseRecorder(object):
         """
         pass
 
-    def _setup_socket(self):
+    # def _setup_socket(self):
+    #     """
+    #     Set up a communication socket so I can receive external commands.
+    #         Like from, say, a tango device?
+
+    #     This controller can receive commands from essentially any process
+    #         capable of sending UDP data.
+
+    #     """
+    #     ip = '0.0.0.0'
+    #     port = self.port
+
+    #     self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    #     self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    #     self.sock.bind((ip, port))
+    #     self.sock.settimeout(0.0)
+
+    def _setup_frame(self):
         """
-        Set up a communication socket so I can receive external commands.
-            Like from, say, a tango device?
-
-        This controller can receive commands from essentially any process
-            capable of sending UDP data.
-
+        Configure operations to perform on frames after they're acquired.
         """
-        ip = '0.0.0.0'
-        port = self.port
+        frame_config = self._get_camera_profile(self.cam_id).get('frame', {})
+        print(frame_config)
+        self.fliplr = frame_config.get("fliplr", False)
+        self.flipud = frame_config.get("flipud", False)
 
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind((ip, port))
-        self.sock.settimeout(0.0)
+        logging.info("Image flip L-R: %s" % self.fliplr)
+        logging.info("Image flip U-D: %s" % self.flipud)
 
-    def stop_movie(self):
+    def stop_record(self):
         if self.output_movie:
             self.output_movie.close(self.frametimes, self.camera_profile)
             self.output_movie = None
@@ -182,41 +203,44 @@ class BaseRecorder(object):
 
     def run_forever(self):
         while 1:
-                self.next_frame()
-                self._check_udp()
-
-    def _check_udp(self):
-        """
-        Checks for UDP control signals.
-
-        0: Stop recording
-        1<path>: Start recording to the specified path.
-        2: Start displaying live feed
-        3: Stop displaying live feed
-        4: shutdown
-
-        TODO: make this ZRO instead of UDP
-
-        """
-        try:
-            data, addr = self.sock.recvfrom(128)
-            #print(data, addr)
-            if data[0] == "0":
-                self.stop_movie()
-            elif data[0] == "1":
-                self.start_movie(data[1:])
-            elif data[0] == "2":
-                self.start_display()
-            elif data[0] == "3":
-                self.stop_display()
-            elif data[0] == "4":
+            self.next_frame()
+            self._check_rep()
+            if self._closing:
                 self.close()
-                return 1
-            else:
-                print("Command not understood: %s" % data)
-        except socket.error:
-            pass  # don't care about non-blocking socket errors
-        return None
+            #self._check_udp()
+
+    # def _check_udp(self):
+    #     """
+    #     Checks for UDP control signals.
+
+    #     0: Stop recording
+    #     1<path>: Start recording to the specified path.
+    #     2: Start displaying live feed
+    #     3: Stop displaying live feed
+    #     4: shutdown
+
+    #     TODO: make this ZRO instead of UDP
+
+    #     """
+    #     try:
+    #         data, addr = self.sock.recvfrom(128)
+    #         #print(data, addr)
+    #         if data[0] == "0":
+    #             self.stop_record()
+    #         elif data[0] == "1":
+    #             self.start_record(data[1:])
+    #         elif data[0] == "2":
+    #             self.start_display()
+    #         elif data[0] == "3":
+    #             self.stop_display()
+    #         elif data[0] == "4":
+    #             self.close()
+    #             return 1
+    #         else:
+    #             print("Command not understood: %s" % data)
+    #     except socket.error:
+    #         pass  # don't care about non-blocking socket errors
+    #     return None
 
     def _get_camera_profile(self, cam_id):
         """
@@ -245,10 +269,10 @@ class BaseRecorder(object):
         if self.display:
             self.stop_display()
         if self.output_movie:
-            self.stop_movie()
+            self.stop_record()
         self.cam.release()
-        self.sock.shutdown(1)
-        self.sock.close()
+        # self.sock.shutdown(1)
+        # self.sock.close()
         sys.exit(0)
 
 
@@ -274,10 +298,10 @@ class RecorderAVT(BaseRecorder):
     --------
 
     >>> rec = RecorderAVT(cam_id="50-12345678")
-    >>> rec.start_movie("C:/test.avi")
+    >>> rec.start_record("C:/test.avi")
     >>> for i in range(120):
     ...     rec.next_frame()
-    >>> rec.stop_movie()
+    >>> rec.stop_record()
     >>> rec.close()
 
     """
@@ -306,7 +330,11 @@ class RecorderAVT(BaseRecorder):
             "device": "Dev1",
             "port": 0,
             "line": 0,
-        }
+        },
+        "frame": {
+            "fliplr": False,
+            "flipud": False,
+        },
     }
 
     def __init__(self,
@@ -323,10 +351,12 @@ class RecorderAVT(BaseRecorder):
         self.cam_id = cam_id
         self.offset = offset
         self.port = port
-        self.fliplr = fliplr
         self.fps = fps
 
         super(RecorderAVT, self).__init__(self.port)
+        # backwards compatible. proper way to flip now is to
+        # add to camera config file under "frame"
+        self.fliplr = self.fliplr or fliplr
 
         self._init = False  # what?
 
@@ -389,12 +419,12 @@ class RecorderAVT(BaseRecorder):
             self.do.writeBit(0, 0)
             self.do.clear()
 
-    def start_movie(self, path):
+    def start_record(self, path):
         logging.info("MOVIE PATH: {}".format(path))
         if self.display:
             self.stop_display()
         if self.output_movie:
-            self.stop_movie()
+            self.stop_record()
         filename = os.path.basename(path)
         temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
         temp_path = os.path.splitext(temp_path)[0]
@@ -455,10 +485,10 @@ class RecorderWebcam(BaseRecorder):
     --------
 
     >>> rec = RecorderWebcam(cam_id=0, size=(640,480))
-    >>> rec.start_movie("C:/test.avi")
+    >>> rec.start_record("C:/test.avi")
     >>> for i in range(120):
     ...     rec.next_frame()
-    >>> rec.stop_movie()
+    >>> rec.stop_record()
     >>> rec.close()
     """
 
@@ -478,7 +508,11 @@ class RecorderWebcam(BaseRecorder):
             "device": "Dev1",
             "port": 0,
             "line": 0,
-        }
+        },
+        "frame": {
+            "fliplr": False,
+            "flipud": False,
+        },
     }
 
     def __init__(self,
@@ -491,9 +525,12 @@ class RecorderWebcam(BaseRecorder):
         self.index = int(index)
         self.cam_id = str(self.index)
         self.port = port
-        self.fliplr = fliplr
 
         super(RecorderWebcam, self).__init__(self.port)
+
+        # backwards compatible. proper way to flip now is to
+        # add to camera config file under "frame"
+        self.fliplr = self.fliplr or fliplr
 
     def _setup_camera(self):
         from toolbox.Cameras.webcam import Camera
@@ -535,12 +572,12 @@ class RecorderWebcam(BaseRecorder):
             self.do.writeBit(0, 0)
             self.do.clear()
 
-    def start_movie(self, path):
+    def start_record(self, path):
         logging.info("Starting movie at {}".format(path))
         if self.display:
             self.stop_display()
         if self.output_movie:
-            self.stop_movie()
+            self.stop_record()
         filename = os.path.basename(path)
         temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
         temp_path = os.path.splitext(temp_path)[0]
@@ -634,7 +671,8 @@ class MovieFileProxy(object):
         logging.info("Starting subprocess: {}".format(exec_str))
         #self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.proxy = Proxy("localhost:{}".format(self.port),
-                           timeout=2.0)
+                           timeout=2.0,
+                           serialization="json")
 
     def add_frame(self, frame):
         """
@@ -779,7 +817,7 @@ if __name__ == '__main__':
 
     def exit(signal, frame):
         if recorder.output_movie:
-            recorder.stop_movie()
+            recorder.stop_record()
         recorder.close()
         print("FPS: %f" % (1.0/np.mean(np.diff(recorder.frametimes))))
         sys.exit(0)
@@ -790,6 +828,6 @@ if __name__ == '__main__':
         recorder.start_display()
 
     if args.output_path:
-        recorder.start_movie(args.output_path)
+        recorder.start_record(args.output_path)
 
     recorder.run_forever()
