@@ -454,6 +454,8 @@ class RecorderAVT(BaseRecorder):
         if frame is not None:
             if self.fliplr:
                 frame = np.fliplr(frame)
+            if self.flipud:
+                frame = np.flipud(frame)
             if self.output_movie:
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
@@ -600,6 +602,8 @@ class RecorderWebcam(BaseRecorder):
         if frame is not None:
             if self.fliplr:
                 frame = np.fliplr(frame)
+            if self.flipud:
+                frame = np.flipud(frame)
             if self.output_movie:
                 self.frametimes.append(time.clock())
                 self.output_movie.add_frame(frame)
