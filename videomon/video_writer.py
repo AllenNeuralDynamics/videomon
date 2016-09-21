@@ -13,6 +13,7 @@ import sys
 import logging
 import traceback
 import warnings
+import json
 
 warnings.simplefilter("ignore")  #suppress tifffile warnings
 
@@ -77,11 +78,6 @@ class VideoWriter(RemoteObject):
 
         self.video = MovieFile(self.destination,
                                self.fps)
-
-        # self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        # self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        # self.sock.bind(("0.0.0.0", port))
-        # self.sock.settimeout(0.0)
 
         self.to_delete = []
 
@@ -154,7 +150,7 @@ class VideoWriter(RemoteObject):
                 #UNCOMMENT THIS IF WHILE LOOP FAILS TO WRITE MOVIES
                 traceback.print_exc()
                 time.sleep(0.005)
-            #socket_data = self._check_socket()
+
             self._check_rep()
 
             if self.stop_index:
@@ -178,20 +174,9 @@ class VideoWriter(RemoteObject):
         logging.info("Closing video writer @ {}".format(self.temp_path))
         cv2.destroyWindow(self.temp_path)
         self.video.to_hdf5()
-        #self.cleanup_old_frames(finish=True)
-        # self.sock.shutdown(1)
-        # self.sock.close()
+
         sys.exit(0)
 
-    # def _check_socket(self):
-    #     """
-    #     TODO: make this ZRO instead of udp
-    #     """
-    #     try:
-    #         data, addr = self.sock.recvfrom(128)
-    #     except socket.error as e:
-    #         return None
-    #     return data
 
 
 class MovieFile(object):
@@ -241,7 +226,6 @@ class MovieFile(object):
             return
         try:
             with h5py.File(path, 'w') as f:
-                
                 meta = np.string_(str(meta_dict))
                 f.create_dataset('video_metadata', data=meta)
             logging.info("HDF5 written: {}".format(path))
@@ -250,11 +234,12 @@ class MovieFile(object):
             logging.error("Failed to write HDF5 metadata file: {}".format(e))
             # dump metadata to json instead of it can be recovered
             # the hdf5 file only contains metadata, so shouldn't we just switch to json anyway?
-            import json
-            json_path = path.replace(".h5", ".json")
-            with open(json_path, 'w') as f:
-                json.dump(meta_dict, f)
-            logging.error("Metadata dumped @ {}".format(json_path))
+
+        json_path = path.replace(".h5", ".json")
+        with open(json_path, 'w') as f:
+            json.dump(meta_dict, f, sort_keys=True, indent=4,
+                      separators=(",", ": "))
+        logging.info("Metadata dumped @ {}".format(json_path))
 
     def close(self):
         self.movie_writer.release()
@@ -379,7 +364,7 @@ class MovieWriter(object):
             shape = shape[1:3][::-1]
         else:
             raise ValueError("Image shape {} does not match any valid shape.".format(frame.shape))
-
+        self.color = color
         return {"cv_shape": shape, "color": color, "total_frames": no_frames,
                 "frame_shape": frame.shape}
 

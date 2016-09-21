@@ -127,34 +127,14 @@ class BaseRecorder(RemoteObject):
         """
         pass
 
-    # def _setup_socket(self):
-    #     """
-    #     Set up a communication socket so I can receive external commands.
-    #         Like from, say, a tango device?
-
-    #     This controller can receive commands from essentially any process
-    #         capable of sending UDP data.
-
-    #     """
-    #     ip = '0.0.0.0'
-    #     port = self.port
-
-    #     self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    #     self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    #     self.sock.bind((ip, port))
-    #     self.sock.settimeout(0.0)
-
     def _setup_frame(self):
         """
         Configure operations to perform on frames after they're acquired.
         """
         frame_config = self._get_camera_profile(self.cam_id).get('frame', {})
-        print(frame_config)
+        logging.debug("Frame config: {}".format(frame_config))
         self.fliplr = frame_config.get("fliplr", False)
         self.flipud = frame_config.get("flipud", False)
-
-        logging.info("Image flip L-R: %s" % self.fliplr)
-        logging.info("Image flip U-D: %s" % self.flipud)
 
     def stop_record(self):
         if self.output_movie:
@@ -163,8 +143,6 @@ class BaseRecorder(RemoteObject):
             self.frametimes = []
 
             self.start_display()
-
-        #self.sock.sendto("#", ("localhost", 10000))
 
     def _stop_sync(self):
         """
@@ -207,40 +185,6 @@ class BaseRecorder(RemoteObject):
             self._check_rep()
             if self._closing:
                 self.close()
-            #self._check_udp()
-
-    # def _check_udp(self):
-    #     """
-    #     Checks for UDP control signals.
-
-    #     0: Stop recording
-    #     1<path>: Start recording to the specified path.
-    #     2: Start displaying live feed
-    #     3: Stop displaying live feed
-    #     4: shutdown
-
-    #     TODO: make this ZRO instead of UDP
-
-    #     """
-    #     try:
-    #         data, addr = self.sock.recvfrom(128)
-    #         #print(data, addr)
-    #         if data[0] == "0":
-    #             self.stop_record()
-    #         elif data[0] == "1":
-    #             self.start_record(data[1:])
-    #         elif data[0] == "2":
-    #             self.start_display()
-    #         elif data[0] == "3":
-    #             self.stop_display()
-    #         elif data[0] == "4":
-    #             self.close()
-    #             return 1
-    #         else:
-    #             print("Command not understood: %s" % data)
-    #     except socket.error:
-    #         pass  # don't care about non-blocking socket errors
-    #     return None
 
     def _get_camera_profile(self, cam_id):
         """
@@ -391,12 +335,12 @@ class RecorderAVT(BaseRecorder):
         if sync_config['enabled']:
             try:
                 from toolbox.IO.nidaq import DigitalOutput
-                
+                line = sync_config['line']
                 self.do = DigitalOutput(sync_config['device'],
                                         port=sync_config['port'],
-                                        lines=sync_config['line'],)
+                                        lines=line,)
                 self.do.start()
-                self.do.writeBit(0, 0)
+                self.do.writeBit(line, 0)
             except ImportError as e:
                 logging.warning("Couldn't import NI toolbox: %s" % e)
                 self.do = None
@@ -548,12 +492,13 @@ class RecorderWebcam(BaseRecorder):
         sync_config = self._get_camera_profile(self.cam_id)['sync']
         if sync_config['enabled']:
             try:
+                line = sync_config['line']
                 from toolbox.IO.nidaq import DigitalOutput
                 self.do = DigitalOutput(sync_config['device'],
                                         port=sync_config['port'],
-                                        lines=sync_config['line'],)
+                                        lines=line,)
                 self.do.start()
-                self.do.writeBit(0, 0)
+                self.do.writeBit(line, 0)
             except ImportError as e:
                 logging.warning("Couldn't import NI toolbox: %s" % e)
                 self.do = None
@@ -673,7 +618,7 @@ class MovieFileProxy(object):
                                                        )
         self.sp = subprocess.Popen(exec_str.split())
         logging.info("Starting subprocess: {}".format(exec_str))
-        #self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
         self.proxy = Proxy("localhost:{}".format(self.port),
                            timeout=2.0,
                            serialization="json")
@@ -716,13 +661,10 @@ class MovieFileProxy(object):
         except Exception as e:
             logging.warning("Failed to flush frames. Check video frame count. {}".format(e))
         try:
-            #self.sock.sendto(str(self.frame_index), ("localhost", self.port))
             self.proxy.stop_index = self.frame_index
         except ZroError as e:
             logging.warning("Failed to send stop index: {}".format(e))
         
-        #self.sp.wait() # can't wait with a timeout so instead we hack one using poll()
-
         t = time.clock()
         while time.clock()-t < 10:
             ret = self.sp.poll()
@@ -730,8 +672,6 @@ class MovieFileProxy(object):
                 break
         self.sp.terminate()
         
-        #self.sock.shutdown(1)
-        #self.sock.close()
         #add frame intervals
         if frame_times:
             avg_frame_interval = np.mean(np.diff(np.array(frame_times,

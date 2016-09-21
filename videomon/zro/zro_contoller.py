@@ -6,6 +6,10 @@ Created on Fri Oct 09 15:54:07 2015
 
 ZRO Video monitoring control device.
 
+TODO: Now that Controller is a remote object, this isn't really
+    necessary.  The extra functionality that this adds could/should
+    be rolled into the `Controller` class.
+
 """
 import logging
 import os

@@ -13,7 +13,9 @@ Dependencies
 
 [pymba](https://github.com/morefigs/pymba) - Required for AVT Cameras
 
-[toolbox](stash.corp.alleninstitute.org) - AIBS Hardware Toolbox
+[toolbox](http://stash.corp.alleninstitute.org/projects/ENG/repos/toolbox/browse) - AIBS Hardware Toolbox
+
+[zro](http://stash.corp.alleninstitute.org/projects/ENG/repos/zro/browse)
 
 Install with:
 
@@ -35,21 +37,29 @@ For example:
 
 ### Multiple Cameras ###
 
-#### Without Tango ####
+Start a controller with:
 
-Controlling multiple cameras without Tango currently sucks. You have to control the controller (omgwat) using UDP commands. I'll leave figuring out the commands as an excercise for the reader.
+   >>> con = Controller()
 
-Start a controller by running:
+Add cameras with:
 
-    $> python controller.py
+   >>> con.add_recorder(camera_id="50-5012345678")
 
-#### With Tango ####
+Start live display for all cameras:
 
-Start a tango device using:
+   >>> con.start_display()
 
-	$> python video_device.py <device_name>
+Start recording on all cameras:
 
-Use the tango commands to add cameras, start/stop recording, etc.
+   >>> con.start_record("test.avi")
+
+Stop recording:
+
+   >>> con.stop_record()
+
+Shut down cameras gracefully:
+
+   >>> con.shutdown()
 
 ## Known Issues ##
 
