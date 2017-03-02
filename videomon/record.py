@@ -321,6 +321,9 @@ class RecorderAVT(BaseRecorder):
         self.camera_profile = profile
 
         self.fps = self.cam.getProperty("AcquisitionFrameRateAbs")
+        if not self.fps:
+            # USB CAMERA
+            self.fps = self.cam.getProperty("AcquisitionFrameRate")
 
         super(RecorderAVT, self)._setup_camera()
 
