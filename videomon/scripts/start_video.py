@@ -13,7 +13,6 @@ con = Controller()
 
 for camera in get_cameras():
     con.add_recorder(camera)
-con.add_recorder(0)
 
 con.start_display()
 
