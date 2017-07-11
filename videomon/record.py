@@ -41,7 +41,7 @@ except ImportError:
     from lib.tifffile import imsave
 import h5py
 
-from toolbox.misc.timer import timeit
+#from toolbox.misc.timer import timeit
 from toolbox.misc.display import DisplayWindow
 from zro import Proxy, ZroError, RemoteObject
 import video_writer
@@ -135,6 +135,27 @@ class BaseRecorder(RemoteObject):
         logging.debug("Frame config: {}".format(frame_config))
         self.fliplr = frame_config.get("fliplr", False)
         self.flipud = frame_config.get("flipud", False)
+
+    def _setup_sync(self):
+        """ Overwritten by extending class.
+        """
+        pass
+
+    def start_record(self, path):
+        logging.info("MOVIE PATH: {}".format(path))
+        if self.display:
+            self.stop_display()
+        if self.output_movie:
+            self.stop_record()
+        filename = os.path.basename(path)
+        temp_path = os.path.join(TEMP_IMG_FOLDER, filename)
+        temp_path = os.path.splitext(temp_path)[0]
+        logging.info("TEMP IMG PATH: {}".format(temp_path))
+        self.output_movie = MovieFileProxy(temp_path=temp_path,
+                                           destination=path,
+                                           port=self.port+100,
+                                           fps=self.fps,
+                                           )
 
     def stop_record(self):
         if self.output_movie:
@@ -561,9 +582,57 @@ class RecorderWebcam(BaseRecorder):
         return frame
 
 
+class RecorderDummy(BaseRecorder):
+    """ A recorder that just plays two frames from a sample image of a grasshopper.
+    """
+    def __init__(self,
+                 path="",
+                 port=10001,
+                 fps=30.0,
+                 ):
+        self.port = port
+        self.cam_id = "dummy"
+        self.fps = fps
+        super(RecorderDummy, self).__init__(self.port)
+        dummy_path = "../videomon/res/stereo_grasshopper.jpg"
+        base_img = cv2.imread(path or dummy_path)
+        if base_img is None:
+            raise IOError("Failed to load sample image.")
+        shape = base_img.shape
+        width = shape[1]
+        self.imgs=[base_img[:,0:width/2],
+                   base_img[:,width/2:]]
+
+        self._last_frame = 0.0
+        
+    def next_frame(self):
+        while (time.clock() - self._last_frame) < (1.0/self.fps):
+            # simulate camera frame rate
+            pass
+        self.reset_frame_clock()
+        frame = self.imgs[self.framecount%2]
+        if self.display:
+            self.display.show(frame)
+        if self.output_movie:
+            self.frametimes.append(time.clock())
+            self.output_movie.add_frame(frame)
+        self.framecount += 1
+        return frame
+
+    def reset_frame_clock(self):
+        self._last_frame = time.clock()
+
+    def close(self):
+        self._clear_sync()
+        if self.display:
+            self.stop_display()
+        if self.output_movie:
+            self.stop_record()
+
+
+
 class MovieFileProxy(object):
     """
-
     Fake movie file.  Just saves tifs in this process but starts an AVI
         writer in another process.
 
@@ -755,6 +824,8 @@ if __name__ == '__main__':
                                   port=args.port,
                                   size=size,
                                   fliplr=args.reverse,)
+    elif args.camera_id == "dummy":
+        recorder = RecorderDummy(port=args.port)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,

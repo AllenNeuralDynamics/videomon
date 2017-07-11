@@ -221,7 +221,7 @@ class RecorderProxy(object):
         self.sp = subprocess.Popen(exec_str.split())
         
         self.proxy = Proxy("localhost:{}".format(self.port),
-                           timeout=20.0,
+                           timeout=30.0,
                            serialization='json')
 
     def stop_record(self):
@@ -235,6 +235,9 @@ class RecorderProxy(object):
 
     def stop_display(self):
         self.proxy.stop_display()
+
+    def get_frame(self):
+        return self.proxy.next_frame()
 
     def close(self):
         self.proxy._closing = True

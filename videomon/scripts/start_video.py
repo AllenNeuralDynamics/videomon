@@ -3,6 +3,8 @@
 Created on Mon Apr 11 11:45:53 2016
 
 @author: derricw
+
+Simply scans for AVT cameras and creates a recorder process for each.
 """
 import sys
 from videomon.controller import Controller

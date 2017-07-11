@@ -23,17 +23,7 @@ from PyTango.server import attribute, command
 from PyTango import DevState, AttrWriteType
 import PyTango
 
-# Outgoing
-CONTROLLER_IP = "localhost"
-CONTROLLER_PORT = 10000
-CONTROLLERSOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-
-# Incoming
-DEVICE_IP = "localhost"
-DEVICE_PORT = 9999
-DEVICE_SOCKET = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-DEVICE_SOCKET.bind((DEVICE_IP, DEVICE_PORT))
-DEVICE_SOCKET.settimeout(0.0)
+from videomon.controller import Controller
 
 
 class VideoDevice(Device):
@@ -100,7 +90,7 @@ class VideoDevice(Device):
         self.attr_error_handler = ""
         self.attr_delete_on_copy = False
 
-        self.sp = None
+        self._controller = None
 
         self.attr_is_recording = False
         self.attr_is_display = False
@@ -225,7 +215,7 @@ class VideoDevice(Device):
 
         """
         if cam_id in self.cameras:
-            print("Camera already exists: %s" % cam_id)
+            logging.info("Camera already exists: %s" % cam_id)
             return
         else:
             self._add_recorder(cam_id)
@@ -241,14 +231,15 @@ class VideoDevice(Device):
         <cam_id 2> <size 2> <offset 2> <fliplr 2>
         ...
         ...
-
+        TODO: get rid of this in favor of yaml or something
         """
         recorder_list = []
         with open(config_path, 'r') as f:
             recorder_list = f.readlines()
-        print("Config_loaded: %s" % recorder_list)
-        for r in recorder_list:
-            self.add_recorder(r)
+        logging.info("Config_loaded: %s" % recorder_list)
+        for recorder in recorder_list:
+            recorder = recorder.split(" ")[0] # old style config
+            self.add_recorder(recorder)
             time.sleep(0.2)
 
     @command(dtype_in=str, dtype_out=None)
@@ -261,12 +252,12 @@ class VideoDevice(Device):
             for movie in movies:
                 fname = os.path.basename(movie)
                 dest_path = os.path.join(folder, fname)
-                print('Copying dataset:\n %s -> %s' % (movie, dest_path))
+                logging.info('Copying dataset:\n %s -> %s' % (movie, dest_path))
                 copyfile(movie, dest_path)
-                print("... Finished")
+                logging.info("... Finished")
                 if self.attr_delete_on_copy:
                     os.remove(movie)
-                    print("*** Local copy removed ***")
+                    logging.info("*** Local copy removed ***")
 
     @command(dtype_in=PyTango.DevVarStringArray, dtype_out=None)
     def copy_arbitrary_file(self, path_tuple):
@@ -277,12 +268,12 @@ class VideoDevice(Device):
 
         """
         source, destination = path_tuple
-        print('Copying dataset:\n %s -> %s' % (source, destination))
+        logging.info('Copying dataset:\n %s -> %s' % (source, destination))
         copyfile(source, destination)
-        print("... Finished!")
+        logging.info("... Finished!")
         if self.attr_delete_on_copy:
             os.remove(source)
-            print("*** Local copy removed ***")
+            logging.info("*** Local copy removed ***")
 
 #------------------------------------------------------------------------------
 # Methods
@@ -292,120 +283,65 @@ class VideoDevice(Device):
         """
         Starts the camera controller.
         """
-        #check to see if a script is already running
-        if self.sp:
-            print("Attempted to start a controller that is already running.")
-            return
-
-        controller_executable = os.path.join(os.path.dirname(os.getcwd()),
-                                             "controller.py")
-        exec_string = "python %s" % controller_executable
-
-        self.sp = subprocess.Popen(exec_string.split())
-        print("Subprocess started. PID: {}".format(self.sp.pid))
-        self.attr_controller_started = True
-        time.sleep(0.2)
-        self._wait_for_completion(20)
+        if self._controller:
+            self._kill_controller()
+        self._controller = Controller()
 
     def _kill_controller(self):
         """
         Kills the current controller instance.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("4", (CONTROLLER_IP,
-                                          CONTROLLER_PORT))
-            self.sp.wait()
-            self.sp = None
-            self.attr_is_recording = False
-            self.attr_controller_started = False
-            self.attr_is_display = False
-        else:
-            print("No controller is running.")
-            return
+        if self._controller:
+            self._controller.shutdown()
+        self._controller = None
 
     def _start_display(self):
         """
         Starts the display.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("2", (CONTROLLER_IP,
-                                          CONTROLLER_PORT))
-            self.attr_is_display = True
+        if self._controller:
+            self._controller.start_display()
         else:
-            print("No controller is running.")
-            return
+            logging.warning("Failed to start display: Start a controller first.")
 
     def _stop_display(self):
         """
         Stops the display.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("3", (CONTROLLER_IP,
-                                          CONTROLLER_PORT))
-            self.attr_is_display = False
+        if self._controller:
+            self._controller.stop_display()
         else:
-            print("No controller is running.")
-            return
+            logging.warning("Failed to stop display: Start a controller first.")
 
     def _start_recording(self, path):
         """
         Starts a recording.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("1%s" % path, (CONTROLLER_IP,
-                                                   CONTROLLER_PORT))
-            self.attr_is_recording = True
+        if self._controller:
+            self._controller.start_record(path)
         else:
-            print("No controller is running.")
-            return
+            logging.warning("Failed to start recording: Start a controller first.")
 
     def _stop_recording(self):
         """
         Stops recording.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("0", (CONTROLLER_IP,
-                                          CONTROLLER_PORT))
-            self.attr_is_recording = False
-            #Wait for recorder:
-            self._wait_for_completion(120)
+        if self._controller:
+            self._controller.stop_record()
+            logging.info("Stopped recording.")
         else:
-            print("No controller is running.")
-            return
+            logging.warning("Failed to stop recording: Start a controller first.")
 
     def _add_recorder(self, cam_id):
         """
         Adds a camera to the recorder.
         """
-        if self.sp:
-            CONTROLLERSOCKET.sendto("5%s" % cam_id, (CONTROLLER_IP,
-                                                     CONTROLLER_PORT))
-            #wait for recorder
-            self._wait_for_completion(120)
+        if self._controller:
+            self._controller.add_recorder(cam_id)
+            logging.info("Added recorder: {}".format(cam_id))
         else:
-            print("No controller is running.")
-            return
+            logging.warning("Failed to add recorder {}: Start a controller first.".format(cam_id))
 
-    def _wait_for_completion(self, seconds):
-        """
-        Waits for response from recorder.
-
-        seconds is an INTEGER
-
-        """
-        for i in range(seconds):
-            try:
-                data, addr = DEVICE_SOCKET.recvfrom(128)
-                if data[0] == "#":
-                    print("video_device -> controller -> order complete!")
-                    return
-                else:
-                    raise socket.error("no response...")
-            except socket.error:
-                time.sleep(1)
-        print("video_device -> controller -> order timed out!")
-
-##TODO: MAKE A CONTROLLER PROXY CLASS TO FIX THE REDUNDANT MESS ABOVE
 
 
 if __name__ == "__main__":

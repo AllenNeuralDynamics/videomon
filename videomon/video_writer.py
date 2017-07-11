@@ -82,7 +82,12 @@ class VideoWriter(RemoteObject):
         self.to_delete = []
 
         if self.display:
-            index = int(self.temp_path[-1])
+            try:
+                # video has index appended to file name
+                index = int(self.temp_path[-1])
+            except ValueError:
+                # video doesn't have an index appended to file name
+                index = 0
             cv2.namedWindow(self.temp_path)
             cv2.moveWindow(self.temp_path, index*640, 0)
 
