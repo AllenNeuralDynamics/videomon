@@ -825,7 +825,7 @@ if __name__ == '__main__':
                                   size=size,
                                   fliplr=args.reverse,)
     elif args.camera_id == "dummy":
-        recorder = RecorderDummy(port=args.port)
+        recorder = RecorderDummy(port=args.port,)
     else:
         recorder = RecorderAVT(cam_id=args.camera_id,
                                size=size,
