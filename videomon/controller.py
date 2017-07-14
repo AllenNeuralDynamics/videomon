@@ -171,6 +171,7 @@ class Controller(RemoteObject):
         for r in self.recorders:
             r.stop_display()
             r.close()
+        self._rep_sock.close()
         self.clear_temp_img_folder()
         logging.info("Controller shutting down...")
 

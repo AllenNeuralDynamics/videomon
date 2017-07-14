@@ -15,6 +15,7 @@ import time
 import socket
 import subprocess
 import os
+import logging
 from shutil import copyfile
 
 from PyTango.server import server_run
@@ -155,7 +156,7 @@ class VideoDevice(Device):
         Starts a camera controller instance.  A controller can have multiple
             recorders.
         """
-        print("Starting controller...")
+        logging.info("Starting controller...")
         self._start_controller()
 
     @command(dtype_in=None, dtype_out=None)
@@ -163,6 +164,7 @@ class VideoDevice(Device):
         """
         Kills the camera controller.
         """
+        logging.info("Killing controller...")
         self._kill_controller()
         self.cameras = []
 
@@ -292,7 +294,10 @@ class VideoDevice(Device):
         Kills the current controller instance.
         """
         if self._controller:
-            self._controller.shutdown()
+            try:
+                self._controller.shutdown()
+            except SystemExit:
+                pass
         self._controller = None
 
     def _start_display(self):
@@ -345,4 +350,5 @@ class VideoDevice(Device):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     server_run((VideoDevice,))
