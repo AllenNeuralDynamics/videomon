@@ -364,12 +364,13 @@ class RecorderAVT(BaseRecorder):
                                         port=sync_config['port'],
                                         lines=line,)
                 self.do.start()
-                self.do.writeBit(line, 0)
+                self.do.writeBit(0, 0)
             except ImportError as e:
                 logging.warning("Couldn't import NI toolbox: %s" % e)
                 self.do = None
             except Exception as e:
-                logging.warning("Couldn't start sync output: %s" % e)
+                logging.exception("Couldn't start sync output: %s" % e)
+                
                 self.do = None
         else:
             self.do = None
