@@ -166,4 +166,4 @@ pip-log.txt
 .DS_Store
 
 #Derric custom stuff
-*.txt
+#

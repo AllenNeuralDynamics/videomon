@@ -1,0 +1,9 @@
+--index-url http://aibspi:3141/aibs/dev
+--trusted-host aibspi
+opencv-python<3
+numpy
+h5py
+pyyaml
+zro
+git+http://stash.corp.alleninstitute.org/scm/eng/toolbox.git
+git+https://github.com/morefigs/pymba.git@master

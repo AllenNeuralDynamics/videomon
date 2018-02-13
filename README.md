@@ -7,19 +7,15 @@ created: Nov 2014
 
 ## Setup ##
 
-Dependencies
+Create a virtual environment.
 
-[OpenCV](http://opencv.org/)
+    $ conda create -n videomon python=2
+    $ activate videomon
 
-[pymba](https://github.com/morefigs/pymba) - Required for AVT Cameras
+Install videomon.
 
-[toolbox](http://stash.corp.alleninstitute.org/projects/ENG/repos/toolbox/browse) - AIBS Hardware Toolbox
-
-[zro](http://stash.corp.alleninstitute.org/projects/ENG/repos/zro/browse)
-
-Install with:
-
-    $> python setup.py install
+    $ cd <videomon>
+    $ pip install .
 
 ## Use ##
 
