@@ -20,4 +20,9 @@ setup(name="videomon",
       package_data={
           "": ['*.png', '*.ico', '*.jpg', '*.jpeg'],
           },
+      entry_points = {
+            'console_scripts': [
+                'start_video=videomon.scripts.start_video:main',
+            ]
+      }
       )
