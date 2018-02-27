@@ -94,9 +94,9 @@ class VideoDevice(RemoteObject):
                 logging.warning("Failed to remove source file.")
                 pass
             logging.info("*** Local copy removed ***")
-        
-if __name__ == "__main__":
 
+
+def main():
     logging.basicConfig(level=logging.INFO,
                 format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     vd = VideoDevice(5000)
@@ -106,4 +106,7 @@ if __name__ == "__main__":
         vd.add_camera(cam)
     vd.run_forever()
         
-        
+
+
+if __name__ == "__main__":
+    main()

@@ -23,6 +23,7 @@ setup(name="videomon",
       entry_points = {
             'console_scripts': [
                 'start_video=videomon.scripts.start_video:main',
+                'video_device=videomon.remote.zro_controller:main',
             ]
       }
       )
