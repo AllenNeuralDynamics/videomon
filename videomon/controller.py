@@ -62,6 +62,8 @@ class Controller(RemoteObject):
         self.recorders = []
         self.port = port
 
+        self.recording = False
+
         super(Controller, self).__init__(rep_port=port)
 
         if camera_ids:
@@ -142,11 +144,13 @@ class Controller(RemoteObject):
         for i, r in enumerate(self.recorders):
             new_path = os.path.splitext(path)[0]+"-%i.avi" % i
             r.start_record(new_path)
+        self.recording = True
 
     def stop_record(self):
         """ Stop recording on all streams. """
         for r in self.recorders:
             r.stop_record()
+        self.recording = False
 
     def run_forever(self):
         try:

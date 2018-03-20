@@ -12,14 +12,17 @@ TODO: Now that Controller is a remote object, this isn't really
 
 """
 import logging
+import argparse
 import os
 from shutil import copyfile
 from zro import RemoteObject
 from videomon.controller import Controller
+from videomon import __version__
 
 class VideoDevice(RemoteObject):
-    def __init__(self, rep_port=5000):
+    def __init__(self, rep_port=5000, dummy=False):
         self._controller = None
+        self.dummy = dummy
         super(VideoDevice, self).__init__(rep_port=rep_port)
 
     def init(self):
@@ -35,8 +38,11 @@ class VideoDevice(RemoteObject):
         
     def add_camera(self, camera_id, size=None, offset=None, fliplr=False,
                    device="Dev1/0/0"):
-        self._controller.add_recorder(camera_id, size, offset, bool(fliplr),
-                                      device)
+        if not self.dummy:
+            self._controller.add_recorder(camera_id, size, offset, bool(fliplr),
+                                        device)
+        else:
+            logging.info("Dummy controller added a camera: {}".format(camera_id))
         
     def start_display(self):
         self._controller.start_display()
@@ -94,16 +100,38 @@ class VideoDevice(RemoteObject):
                 logging.warning("Failed to remove source file.")
                 pass
             logging.info("*** Local copy removed ***")
-        
-if __name__ == "__main__":
 
+    @property
+    def platform_info(self):
+        info = super(VideoDevice, self).platform_info
+        info['version'] = __version__
+        return info
+
+    def get_state(self):
+        if self._controller.recording:
+            return ("BUSY", "RECORDING")
+        else:
+            return ("READY", "")
+
+    
+
+
+def main():
     logging.basicConfig(level=logging.INFO,
-                format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-    vd = VideoDevice(5000)
+            format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    parser = argparse.ArgumentParser(description="Starts the ZRO remote device.")
+    parser.add_argument('--dummy', help="Dummy mode. No real cameras can be added.", action="store_true")
+    args = parser.parse_args()
+
+    vd = VideoDevice(5000, dummy=args.dummy)
     from toolbox.Cameras.avt import get_cameras
     cams = get_cameras()
     for cam in cams:
         vd.add_camera(cam)
     vd.run_forever()
+
+
+
         
-        
+if __name__ == "__main__":
+    main()
