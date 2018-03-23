@@ -13,16 +13,37 @@ TODO: Now that Controller is a remote object, this isn't really
 """
 import logging
 import argparse
+import datetime
 import os
 from shutil import copyfile
 from zro import RemoteObject
-from videomon.controller import Controller
+from videomon.controller import Controller, DEFAULT_VIDEO_DIR
 from videomon import __version__
+
+
+class FakeOutput(object):
+    def __init__(self, path):
+
+        self.path = path+".txt"
+        self.file = open(path, "w")
+
+    def start(self):
+        self.file.write("START: {}\n".format(datetime.datetime.now()))
+        logging.info("Dummy file created @ {}".format(self.path))
+
+    def stop(self):
+        self.file.write("STOP: {}\n".format(datetime.datetime.now()))
+        self.file.close()
+        logging.info("Dummy file closed @ {}".format(self.path))
+
 
 class VideoDevice(RemoteObject):
     def __init__(self, rep_port=5000, dummy=False):
         self._controller = None
         self.dummy = dummy
+        if self.dummy:
+            self.dummy_cameras = 0
+            self.dummy_output = []
         super(VideoDevice, self).__init__(rep_port=rep_port)
 
     def init(self):
@@ -43,6 +64,7 @@ class VideoDevice(RemoteObject):
                                         device)
         else:
             logging.info("Dummy controller added a camera: {}".format(camera_id))
+            self.dummy_cameras += 1
         
     def start_display(self):
         self._controller.start_display()
@@ -51,12 +73,26 @@ class VideoDevice(RemoteObject):
         self._controller.stop_display()
         
     def start_record(self, path=""):
-        self._controller.start_record(path)
+        if not self.dummy:
+            self._controller.start_record(path)
+        else:
+            if not path:
+                dt = datetime.datetime.now()
+                path = os.path.join(DEFAULT_VIDEO_DIR,
+                                    dt.strftime('%y%m%d%H%M%S'))
+            for cam in range(self.dummy_cameras):
+                new_path = os.path.splitext(path)[0]+"-%i.avi" % cam
+                fo = FakeOutput(new_path)
+                fo.start()
+                self.dummy_output.append(fo)
         
     def stop_record(self):
-        self._controller.stop_record()
-
-        self._controller.clear_temp_img_folder()
+        if not self.dummy:
+            self._controller.stop_record()
+            self._controller.clear_temp_img_folder()
+        else:
+            for fo in self.dummy_output:
+                fo.stop()
         
     def shutdown(self):
         """
