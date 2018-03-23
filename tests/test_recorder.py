@@ -14,7 +14,7 @@ from videomon.record import RecorderDummy
 
 @pytest.fixture(scope="module")
 def recorder():
-    return RecorderDummy(path="../videomon/res/stereo_grasshopper.jpg")
+    return RecorderDummy()
 
 class TestRecorder():
 

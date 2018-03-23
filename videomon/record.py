@@ -595,8 +595,9 @@ class RecorderDummy(BaseRecorder):
         self.cam_id = "dummy"
         self.fps = fps
         super(RecorderDummy, self).__init__(self.port)
-        dummy_path = "../videomon/res/stereo_grasshopper.jpg"
-        base_img = cv2.imread(path or dummy_path)
+        current_dir = os.path.dirname(__file__)
+        dummy_img = os.path.join(current_dir, "res/stereo_grasshopper.jpg")
+        base_img = cv2.imread(path or dummy_img)
         if base_img is None:
             raise IOError("Failed to load sample image.")
         shape = base_img.shape

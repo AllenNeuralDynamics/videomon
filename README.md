@@ -16,6 +16,7 @@ Install videomon.
 
     $ cd <videomon>
     $ pip install .
+    $ pip install -r requirements.txt
 
 ## Use ##
 
