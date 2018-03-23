@@ -11,6 +11,7 @@ TODO: Now that Controller is a remote object, this isn't really
     be rolled into the `Controller` class.
 
 """
+import sys
 import logging
 import argparse
 import datetime
@@ -73,9 +74,8 @@ class VideoDevice(RemoteObject):
         self._controller.stop_display()
         
     def start_record(self, path=""):
-        if not self.dummy:
-            self._controller.start_record(path)
-        else:
+        self._controller.start_record(path)
+        if self.dummy:
             if not path:
                 dt = datetime.datetime.now()
                 path = os.path.join(DEFAULT_VIDEO_DIR,
@@ -87,10 +87,9 @@ class VideoDevice(RemoteObject):
                 self.dummy_output.append(fo)
         
     def stop_record(self):
-        if not self.dummy:
-            self._controller.stop_record()
-            self._controller.clear_temp_img_folder()
-        else:
+        self._controller.stop_record()
+        self._controller.clear_temp_img_folder()
+        if self.dummy:
             for fo in self.dummy_output:
                 fo.stop()
         
@@ -113,14 +112,10 @@ class VideoDevice(RemoteObject):
     def load_config(self, config_path):
         """
         Loads a config file.
+        NO LONGER USED
+
         """
-        recorder_list = []
-        with open(config_path, "r") as f:
-            recorder_list = f.readlines()
-        logging.info("Config loaded: {}".format(recorder_list))
-        for r in recorder_list:
-            r_params = r.split(" ")
-            self.add_camera(*r_params)
+        pass
 
     def copy_arbitrary_file(self, source, destination):
         """
@@ -157,6 +152,7 @@ def main():
             format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     parser = argparse.ArgumentParser(description="Starts the ZRO remote device.")
     parser.add_argument('--dummy', help="Dummy mode. No real cameras can be added.", action="store_true")
+    print(sys.argv)
     args = parser.parse_args()
 
     vd = VideoDevice(5000, dummy=args.dummy)

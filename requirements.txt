@@ -4,8 +4,9 @@ opencv-python<3
 numpy
 h5py
 pyyaml
-#zro
+zro
 PyDAQmx
+psutil
 git+http://stash.corp.alleninstitute.org/scm/eng/toolbox.git
-git+http://stash.corp.alleninstitute.org/scm/eng/zro.git
+#git+http://stash.corp.alleninstitute.org/scm/eng/zro.git
 git+https://github.com/morefigs/pymba.git@master

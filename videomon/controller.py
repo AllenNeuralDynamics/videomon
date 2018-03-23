@@ -20,10 +20,12 @@ from zro import Proxy, RemoteObject
 
 import record
 
-## TODO: Linux support
-DEFAULT_VIDEO_DIR = "C:/videomon/videos"
-TEMP_IMG_FOLDER = "C:/videomon/temp"  #duplicated in record.py FIX
-for folder in [DEFAULT_VIDEO_DIR, TEMP_IMG_FOLDER]:
+BASE_DIR = os.path.expanduser("~/.videomon/")
+DEFAULT_CONFIG_DIR = os.path.join(BASE_DIR, "config")
+TEMP_IMG_FOLDER = os.path.join(BASE_DIR, "tmp")
+DEFAULT_VIDEO_DIR = os.path.join(BASE_DIR, "videos")
+
+for folder in [DEFAULT_VIDEO_DIR, TEMP_IMG_FOLDER, DEFAULT_CONFIG_DIR]:
     if not os.path.isdir(folder):
         os.makedirs(folder)
 

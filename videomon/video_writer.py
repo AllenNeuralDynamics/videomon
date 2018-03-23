@@ -30,7 +30,7 @@ from videomon import __version__
 try:
     import psutil
     p = psutil.Process(os.getpid())
-    p.set_nice(psutil.HIGH_PRIORITY_CLASS)
+    p.nice(psutil.HIGH_PRIORITY_CLASS)
 except (AttributeError, ImportError):
     print("Don't have psutil, can't set nice.")
 

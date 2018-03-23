@@ -44,19 +44,24 @@ import h5py
 #from toolbox.misc.timer import timeit
 from toolbox.misc.display import DisplayWindow
 from zro import Proxy, ZroError, RemoteObject
+
 import video_writer
 
+# these are duplicated in controller.
+# i'd like to fix that but for some reason it breaks pytest
+# when i do that
+BASE_DIR = os.path.expanduser("~/.videomon/")
+DEFAULT_CONFIG_DIR = os.path.join(BASE_DIR, "config")
+TEMP_IMG_FOLDER = os.path.join(BASE_DIR, "tmp")
 
 #set some nice
 try:
     import psutil
     p = psutil.Process(os.getpid())
-    p.set_nice(psutil.HIGH_PRIORITY_CLASS)
+    p.nice(psutil.HIGH_PRIORITY_CLASS)
 except (AttributeError, ImportError):
     print("Don't have psutil, can't set nice.")
 
-DEFAULT_CONFIG_DIR = "C:/videomon/config"
-TEMP_IMG_FOLDER = "C:/videomon/temp"
 for folder in [DEFAULT_CONFIG_DIR]:
     if not os.path.isdir(folder):
         os.makedirs(folder)
@@ -327,7 +332,10 @@ class RecorderAVT(BaseRecorder):
 
     def _setup_camera(self):
         #get a Camera
-        from toolbox.Cameras.avt import Camera
+        try:
+            from toolbox.Cameras.avt import Camera
+        except Exception as e:
+            raise Exception("Failed to import AVT camera. Are the AVT Drivers installed? {}".format(e))
         if self.cam_id:
             self.cam = Camera(cam_id=self.cam_id, verbose=True)
         else:
