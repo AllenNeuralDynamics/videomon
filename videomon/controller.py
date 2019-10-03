@@ -20,7 +20,7 @@ from zro import Proxy, RemoteObject
 
 import record
 
-BASE_DIR = os.path.expanduser("~/.videomon/")
+BASE_DIR = "D:/.videomon/"
 DEFAULT_CONFIG_DIR = os.path.join(BASE_DIR, "config")
 TEMP_IMG_FOLDER = os.path.join(BASE_DIR, "tmp")
 DEFAULT_VIDEO_DIR = os.path.join(BASE_DIR, "videos")
