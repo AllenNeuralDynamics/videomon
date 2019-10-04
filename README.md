@@ -16,6 +16,7 @@ Install videomon.
 
     $ cd <videomon>
     $ pip install .
+    $ conda install h5py==2.8.0
     $ pip install -r requirements.txt
 
 ## Use ##
