@@ -50,7 +50,7 @@ import video_writer
 # these are duplicated in controller.
 # i'd like to fix that but for some reason it breaks pytest
 # when i do that
-BASE_DIR = os.path.expanduser("~/.videomon/")
+BASE_DIR = os.path.expanduser("D:/.videomon/")
 DEFAULT_CONFIG_DIR = os.path.join(BASE_DIR, "config")
 TEMP_IMG_FOLDER = os.path.join(BASE_DIR, "tmp")
 
