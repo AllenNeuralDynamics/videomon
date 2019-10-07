@@ -151,6 +151,7 @@ def main():
     logging.basicConfig(level=logging.INFO,
             format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     parser = argparse.ArgumentParser(description="Starts the ZRO remote device.")
+    parser.add_argument('--display', action='store_true', help='Immediately start displaying the video stream(s). ' )
     parser.add_argument('--dummy', help="Dummy mode. No real cameras can be added.", action="store_true")
     print(sys.argv)
     args = parser.parse_args()
@@ -160,6 +161,10 @@ def main():
     cams = get_cameras()
     for cam in cams:
         vd.add_camera(cam)
+
+    if args.display:
+        vd.start_display()
+
     vd.run_forever()
 
 
