@@ -16,7 +16,7 @@ Install videomon.
 
     $ cd <videomon>
     $ pip install .
-    $ conda install h5py==2.8.0
+    $ conda install h5py=2.8.0
     $ pip install -r requirements.txt
 
 - Install AVT driver AVTVimbaSDK_1.2.1.exe
@@ -29,7 +29,7 @@ Install videomon.
 Currently only CLI
 
 ### Single Camera ###
-`python videomon\remote\zro_controller.py`
+    $> video_device --display
 
 The first time this runs, a hidden directory will be created:  ~/.videomon/
 
