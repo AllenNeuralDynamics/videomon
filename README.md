@@ -19,13 +19,25 @@ Install videomon.
     $ conda install h5py==2.8.0
     $ pip install -r requirements.txt
 
+- Install AVT driver AVTVimbaSDK_1.2.1.exe
+
+  - Not required for functionality, but will reduce CPU load: Configure the ethernet port to use the GigE driver.
+
+
 ## Use ##
 
 Currently only CLI
 
 ### Single Camera ###
+`python videomon\remote\zro_controller.py`
 
-Start a recorder with:
+The first time this runs, a hidden directory will be created:  ~/.videomon/
+
+If a camera is found, a config file is created at ~/.videomon/[cameraID]/ . 
+If needed, configure the camera settings.
+
+
+To start a recorder:
 
     $> python record.py <camera_id> <output_path> -s <size> -d <offset>
 
@@ -59,6 +71,6 @@ Shut down cameras gracefully:
 
    >>> con.shutdown()
 
+
 ## Known Issues ##
 
-![issues](http://i.imgur.com/Idj2H.gif)
