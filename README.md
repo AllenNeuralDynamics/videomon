@@ -26,9 +26,8 @@ Install videomon.
 
 ## Use ##
 
-Currently only CLI
+Currently only a CLI exists. Connect an AVT GigE camera to a local ethernet port and run 
 
-### Single Camera ###
     $> video_device --display
 
 The first time this runs, a hidden directory will be created:  ~/.videomon/
@@ -45,7 +44,7 @@ For example:
 
 	$> python record.py 50-012345678 test.avi -s 640x480 -d 50x50
 
-### Multiple Cameras ###
+### Manual camera control ###
 
 Start a controller with:
 
