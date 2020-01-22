@@ -14,6 +14,7 @@ Create a virtual environment.
 
 Install videomon.
 
+    $ git clone <videomon>
     $ cd <videomon>
     $ pip install .
     $ conda install h5py=2.8.0
