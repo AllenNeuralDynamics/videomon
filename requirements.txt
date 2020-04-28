@@ -2,7 +2,7 @@
 --trusted-host aibspi
 opencv-python<3
 numpy<1.17
-h5py
+h5py==2.8.0
 pyyaml
 zro
 PyDAQmx
